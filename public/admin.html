@@ -1,0 +1,1468 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Remo — لوحة تحكم المالك الخاصة</title>
+    <link rel="icon" type="image/png" href="/assets/remo-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #06040d;
+        --surface: #0e0a1a;
+        --surface-2: #161126;
+        --border: rgba(255, 255, 255, 0.08);
+        --text: #f5f2fa;
+        --muted: #9a8eb3;
+        --purple: #7a22e0;
+        --violet: #b56bff;
+        --danger: #f43f5e;
+        --ok: #34d399;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 80% 0%, rgba(122, 34, 224, 0.16), transparent 42%), var(--bg);
+        color: var(--text);
+        font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, input, textarea, select {
+        font-family: inherit;
+      }
+      .mono {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .container {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 24px 20px 64px;
+      }
+      .hidden { display: none !important; }
+      .auth-wrap {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .auth-card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 32px;
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        font-weight: 700;
+        color: #fff;
+        text-decoration: none;
+      }
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        object-fit: cover;
+        flex-shrink: 0;
+        display: block;
+        box-shadow: 0 6px 18px rgba(122, 34, 224, 0.28);
+      }
+      h1, h2, h3 { margin: 0; }
+      .muted { color: var(--muted); font-size: 13px; line-height: 1.65; }
+      label.field {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        color: #c8bddc;
+        margin-bottom: 6px;
+      }
+      input[type="text"],
+      input[type="password"],
+      input[type="number"],
+      input[type="url"],
+      textarea,
+      select {
+        width: 100%;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px 12px;
+        color: var(--text);
+        font-size: 13.5px;
+        outline: none;
+        transition: border-color 0.16s ease;
+      }
+      select option {
+        background: #140f24;
+        color: #fff;
+      }
+      input:focus, textarea:focus, select:focus {
+        border-color: var(--violet);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        padding: 10px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+        white-space: nowrap;
+      }
+      .btn:active { transform: scale(0.98); }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn-primary {
+        background: linear-gradient(270deg, var(--purple), #9845f5);
+        color: #fff;
+        box-shadow: 0 10px 26px rgba(122, 34, 224, 0.28);
+      }
+      .btn-primary:hover { filter: brightness(1.08); }
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.04);
+        border-color: var(--border);
+        color: var(--text);
+      }
+      .btn-ghost:hover { background: rgba(255, 255, 255, 0.09); }
+      .btn-danger {
+        background: rgba(244, 63, 94, 0.12);
+        border-color: rgba(244, 63, 94, 0.28);
+        color: #fda4af;
+      }
+      .btn-danger:hover { background: rgba(244, 63, 94, 0.22); }
+      .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 10px; }
+      .error-text { color: #fb7185; font-size: 12.5px; margin-top: 8px; }
+      .ok-text { color: var(--ok); font-size: 12.5px; margin-top: 8px; }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 24px;
+      }
+      .tabs {
+        display: inline-flex;
+        gap: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 5px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      .tab {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        padding: 9px 16px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .tab.active {
+        background: var(--purple);
+        color: #fff;
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px;
+        margin-bottom: 28px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 20px;
+      }
+      .kpi-value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 720px) {
+        .grid-2 { grid-template-columns: 1fr; }
+      }
+      .row-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        flex-wrap: wrap;
+      }
+      .row-list { display: flex; flex-direction: column; gap: 10px; }
+      .thumb {
+        width: 54px;
+        height: 72px;
+        border-radius: 10px;
+        object-fit: cover;
+        background: #1b1330;
+        flex-shrink: 0;
+      }
+      .thumb-wide {
+        width: 96px;
+        height: 56px;
+        border-radius: 10px;
+        object-fit: cover;
+        background: #1b1330;
+        flex-shrink: 0;
+      }
+      .flex-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .stack { display: flex; flex-direction: column; gap: 14px; }
+      .progress-track {
+        width: 100%;
+        height: 6px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(270deg, var(--purple), var(--violet));
+        transition: width 0.15s ease;
+      }
+      .check-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .check-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #19122d;
+        border: 1px solid rgba(181, 107, 255, 0.35);
+        color: #fff;
+        padding: 10px 18px;
+        border-radius: 14px;
+        font-size: 13px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        z-index: 90;
+      }
+      .upload-row { display: flex; align-items: center; gap: 8px; }
+      .file-btn { position: relative; overflow: hidden; }
+      .file-btn input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .sep {
+        color: rgba(255, 255, 255, 0.25);
+        margin: 0 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Auth / Setup View -->
+    <div id="authScreen" class="auth-wrap">
+      <div class="auth-card">
+        <div class="brand">
+          <img class="brand-mark" src="/assets/remo-logo.webp" alt="Remo" />
+          <span>Remo · لوحة المالك</span>
+        </div>
+        <h1 id="authHeading" style="font-size: 22px; margin-top: 22px;">جارٍ التحقق...</h1>
+        <p id="authDesc" class="muted" style="margin-top: 6px;">
+          هذه الصفحة خاصة ومفصولة عن الموقع العام ولا يمكن الوصول إليها إلا بكلمة مرور المالك.
+        </p>
+
+        <form id="authForm" class="stack" style="margin-top: 22px;">
+          <div>
+            <label class="field" for="authPassword">كلمة المرور</label>
+            <input id="authPassword" type="password" autocomplete="current-password" placeholder="أدخل كلمة مرور قوية (8 أحرف على الأقل)" required />
+          </div>
+          <div id="confirmWrap" class="hidden">
+            <label class="field" for="authPasswordConfirm">تأكيد كلمة المرور</label>
+            <input id="authPasswordConfirm" type="password" autocomplete="new-password" placeholder="أعد إدخال كلمة المرور" />
+          </div>
+          <button id="authSubmitBtn" type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;">
+            دخول
+          </button>
+          <div id="authError" class="error-text hidden"></div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main Studio Panel -->
+    <div id="studioScreen" class="container hidden">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="/assets/remo-logo.webp" alt="Remo" />
+          <span>استوديو Remo الخاص</span>
+        </div>
+        <div class="flex-row">
+          <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">معاينة الموقع</a>
+          <button id="logoutBtn" type="button" class="btn btn-danger btn-sm">تسجيل الخروج</button>
+        </div>
+      </header>
+
+      <div id="kpiGrid" class="kpi-grid"></div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="series" type="button">المسلسلات</button>
+        <button class="tab" data-tab="episodes" type="button">الحلقات والمقاطع</button>
+        <button class="tab" data-tab="lists" type="button">القوائم</button>
+        <button class="tab" data-tab="security" type="button">الأمان</button>
+      </div>
+
+      <!-- Tab: Series -->
+      <section id="tab-series" class="stack">
+        <div class="card">
+          <div class="topbar" style="margin-bottom: 16px; padding-bottom: 12px;">
+            <h2 id="seriesFormTitle" style="font-size: 16px;">إضافة مسلسل جديد</h2>
+            <button id="resetSeriesBtn" type="button" class="btn btn-ghost btn-sm hidden">إلغاء التعديل</button>
+          </div>
+          <form id="seriesForm" class="stack">
+            <input type="hidden" id="seriesEditId" />
+            <div class="grid-2">
+              <div>
+                <label class="field" for="sTitle">عنوان المسلسل</label>
+                <input id="sTitle" type="text" required placeholder="مثال: ليالي الرياض" />
+              </div>
+              <div>
+                <label class="field" for="sGenre">التصنيف</label>
+                <input id="sGenre" type="text" placeholder="تشويق ودراما" />
+              </div>
+            </div>
+            <div>
+              <label class="field" for="sTagline">جملة تشويقية قصيرة</label>
+              <input id="sTagline" type="text" placeholder="سطر يجذب المشاهد على الواجهة الرئيسية" />
+            </div>
+            <div>
+              <label class="field" for="sSynopsis">القصة</label>
+              <textarea id="sSynopsis" rows="3" placeholder="نبذة عن أحداث المسلسل..."></textarea>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field" for="sCast">البطولة (مفصولة بفاصلة)</label>
+                <input id="sCast" type="text" placeholder="خالد السالم، ندى المنصور" />
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label class="field" for="sYear">السنة</label>
+                  <input id="sYear" type="number" min="1950" max="2100" value="2026" />
+                </div>
+                <div>
+                  <label class="field" for="sRating">التقييم</label>
+                  <input id="sRating" type="text" value="8.8" />
+                </div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field" for="sPosterUrl">صورة البوستر (رابط أو رفع)</label>
+                <div class="upload-row">
+                  <input id="sPosterUrl" type="text" dir="ltr" placeholder="https://... أو ارفع صورة" />
+                  <span class="btn btn-ghost btn-sm file-btn">رفع<input id="sPosterFile" type="file" accept="image/*" /></span>
+                </div>
+              </div>
+              <div>
+                <label class="field" for="sBannerUrl">صورة البانر العريض (اختياري)</label>
+                <div class="upload-row">
+                  <input id="sBannerUrl" type="text" dir="ltr" placeholder="https://... أو ارفع صورة" />
+                  <span class="btn btn-ghost btn-sm file-btn">رفع<input id="sBannerFile" type="file" accept="image/*" /></span>
+                </div>
+              </div>
+            </div>
+            <div id="seriesUploadBar" class="progress-track hidden"><div class="progress-fill"></div></div>
+            <div class="grid-2" style="align-items: center;">
+              <div>
+                <label class="field" for="sStatus">الحالة</label>
+                <select id="sStatus">
+                  <option value="مستمر">مستمر</option>
+                  <option value="مكتمل">مكتمل</option>
+                  <option value="قريباً">قريباً</option>
+                </select>
+              </div>
+              <label class="check-item" style="margin-top: 18px; width: fit-content;">
+                <input id="sFeatured" type="checkbox" />
+                <span>عرض كمحتوى رئيسي (Hero) في أعلى الموقع</span>
+              </label>
+            </div>
+            <div>
+              <label class="field">إضافة المسلسل داخل القوائم التالية</label>
+              <div id="seriesListsChecks" class="check-grid"></div>
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary" id="saveSeriesBtn">حفظ المسلسل</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size: 16px; margin-bottom: 14px;">جميع المسلسلات</h2>
+          <div id="seriesListWrap" class="row-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Episodes / Clips -->
+      <section id="tab-episodes" class="stack hidden">
+        <div class="card">
+          <div class="topbar" style="margin-bottom: 16px; padding-bottom: 12px;">
+            <div class="flex-row" style="flex-wrap: wrap;">
+              <h2 id="epFormTitle" style="font-size: 16px;">إضافة حلقة أو مقطع</h2>
+              <select id="epSeriesSelect" style="width: auto; min-width: 220px;"></select>
+            </div>
+            <button id="resetEpBtn" type="button" class="btn btn-ghost btn-sm hidden">إلغاء التعديل</button>
+          </div>
+          <form id="epForm" class="stack">
+            <input type="hidden" id="epEditId" />
+            <div class="grid-2">
+              <div>
+                <label class="field" for="eTitle">عنوان الحلقة أو المقطع</label>
+                <input id="eTitle" type="text" required placeholder="مثال: الحلقة الأولى — البداية" />
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label class="field" for="eNumber">الترتيب</label>
+                  <input id="eNumber" type="number" min="1" value="1" />
+                </div>
+                <div>
+                  <label class="field" for="eKind">النوع</label>
+                  <select id="eKind">
+                    <option value="episode">حلقة كاملة</option>
+                    <option value="clip">مقطع مميز</option>
+                    <option value="trailer">إعلان تشويقي</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field" for="eDuration">المدة</label>
+                <input id="eDuration" type="text" placeholder="مثال: 45 د أو 02:15" />
+              </div>
+              <div>
+                <label class="field" for="eThumbUrl">صورة مصغرة (رابط أو رفع)</label>
+                <div class="upload-row">
+                  <input id="eThumbUrl" type="text" dir="ltr" placeholder="اختياري — يستخدم بانر المسلسل تلقائياً" />
+                  <span class="btn btn-ghost btn-sm file-btn">رفع<input id="eThumbFile" type="file" accept="image/*" /></span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <label class="field" for="eVideoUrl">الفيديو (ارفع حلقات طويلة حتى 4GB برفع مجزّأ تلقائي — MP4 / WEBM / MOV / MKV — أو الصق رابط MP4 / YouTube)</label>
+              <div class="upload-row">
+                <input id="eVideoUrl" type="text" dir="ltr" placeholder="https://... أو ارفع ملف فيديو من جهازك" />
+                <span class="btn btn-primary btn-sm file-btn">رفع فيديو<input id="eVideoFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv" /></span>
+                <button id="cancelUploadBtn" type="button" class="btn btn-danger btn-sm hidden">إلغاء</button>
+              </div>
+              <div id="epUploadStatus" class="muted hidden" style="margin-top: 6px;"></div>
+              <div id="epUploadBar" class="progress-track hidden"><div class="progress-fill"></div></div>
+            </div>
+            <div>
+              <label class="field" for="eDesc">وصف مختصر</label>
+              <textarea id="eDesc" rows="2" placeholder="ماذا يحدث في هذا المقطع أو الحلقة؟"></textarea>
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary">حفظ المقطع / الحلقة</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size: 16px; margin-bottom: 14px;">المقاطع والحلقات المضافة</h2>
+          <div id="episodesListWrap" class="row-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Curated Lists -->
+      <section id="tab-lists" class="stack hidden">
+        <div class="card">
+          <div class="topbar" style="margin-bottom: 16px; padding-bottom: 12px;">
+            <h2 id="listFormTitle" style="font-size: 16px;">إنشاء قائمة جديدة في الصفحة الرئيسية</h2>
+            <button id="resetListBtn" type="button" class="btn btn-ghost btn-sm hidden">إلغاء التعديل</button>
+          </div>
+          <form id="listForm" class="stack">
+            <input type="hidden" id="listEditId" />
+            <div class="grid-2">
+              <div>
+                <label class="field" for="lTitle">اسم القائمة</label>
+                <input id="lTitle" type="text" required placeholder="مثال: مختارات السهرة" />
+              </div>
+              <div>
+                <label class="field" for="lSubtitle">وصف فرعي (اختياري)</label>
+                <input id="lSubtitle" type="text" placeholder="وصف قصير يظهر تحت عنوان القائمة" />
+              </div>
+            </div>
+            <div>
+              <label class="field">اختر المسلسلات داخل هذه القائمة</label>
+              <div id="listSeriesChecks" class="check-grid"></div>
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary">حفظ القائمة</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size: 16px; margin-bottom: 14px;">ترتيب القوائم على الموقع</h2>
+          <div id="listsWrap" class="row-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Security -->
+      <section id="tab-security" class="stack hidden">
+        <div class="card" style="max-width: 520px;">
+          <h2 style="font-size: 16px; margin-bottom: 6px;">تغيير كلمة مرور المالك</h2>
+          <p id="securityNote" class="muted" style="margin-bottom: 16px;">
+            جلسة الدخول تبقى في ذاكرة الصفحة فقط ولا تُحفظ في المتصفح لزيادة الأمان.
+          </p>
+          <form id="changePassForm" class="stack">
+            <div>
+              <label class="field" for="curPass">كلمة المرور الحالية</label>
+              <input id="curPass" type="password" required />
+            </div>
+            <div>
+              <label class="field" for="newPass">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+              <input id="newPass" type="password" required minlength="8" />
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
+            </div>
+            <div id="passFeedback" class="hidden"></div>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <div id="toastEl" class="toast hidden" role="status"></div>
+
+    <script>
+      (() => {
+        // Session token kept strictly in JS memory (never localStorage/sessionStorage)
+        let authToken = null;
+        let usingEnvPassword = false;
+        let catalog = { series: [], lists: [], updatedAt: 0 };
+        let activeTab = 'series';
+        let needsSetup = false;
+
+        const $ = (id) => document.getElementById(id);
+
+        function el(tag, attrs = {}, children = []) {
+          const node = document.createElement(tag);
+          for (const [k, v] of Object.entries(attrs)) {
+            if (k === 'class') node.className = v;
+            else if (k === 'text') node.textContent = v;
+            else if (k.startsWith('on') && typeof v === 'function') {
+              node.addEventListener(k.slice(2).toLowerCase(), v);
+            } else if (v !== undefined && v !== null) {
+              node.setAttribute(k, String(v));
+            }
+          }
+          for (const child of children) {
+            if (typeof child === 'string') node.appendChild(document.createTextNode(child));
+            else if (child) node.appendChild(child);
+          }
+          return node;
+        }
+
+        function safeUrl(raw) {
+          if (!raw) return '';
+          const s = String(raw).trim();
+          if (s.startsWith('/uploads/') || s.startsWith('/src/assets/')) return s;
+          try {
+            const u = new URL(s);
+            if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+          } catch {}
+          return '';
+        }
+
+        let toastTimer = null;
+        function toast(msg, isError = false) {
+          const node = $('toastEl');
+          node.textContent = msg;
+          node.style.borderColor = isError ? 'rgba(244,63,94,0.5)' : 'rgba(181,107,255,0.45)';
+          node.classList.remove('hidden');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => node.classList.add('hidden'), 3200);
+        }
+
+        async function api(url, opts = {}) {
+          const headers = { ...(opts.headers || {}) };
+          if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+          if (opts.body && typeof opts.body === 'object' && !(opts.body instanceof Blob)) {
+            headers['Content-Type'] = 'application/json';
+            opts.body = JSON.stringify(opts.body);
+          }
+          const res = await fetch(url, { ...opts, headers });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (res.status === 401 && url !== '/api/admin/login' && url !== '/api/admin/setup') {
+              authToken = null;
+              showAuthScreen();
+            }
+            throw new Error(data.error || 'حدث خطأ في الاتصال بالخادم.');
+          }
+          return data;
+        }
+
+        let activeUploadCancel = null;
+
+        function formatBytesMb(bytes) {
+          if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+          return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        function detectVideoDuration(file) {
+          return new Promise((resolve) => {
+            try {
+              const v = document.createElement('video');
+              v.preload = 'metadata';
+              const objUrl = URL.createObjectURL(file);
+              v.onloadedmetadata = () => {
+                const sec = Math.floor(v.duration || 0);
+                URL.revokeObjectURL(objUrl);
+                if (!sec || !Number.isFinite(sec)) return resolve('');
+                const h = Math.floor(sec / 3600);
+                const m = Math.floor((sec % 3600) / 60);
+                const s = sec % 60;
+                if (h > 0) resolve(`${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
+                else resolve(`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
+              };
+              v.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                resolve('');
+              };
+              v.src = objUrl;
+            } catch {
+              resolve('');
+            }
+          });
+        }
+
+        async function uploadFileWithProgress(file, barEl, statusEl) {
+          const fill = barEl.querySelector('.progress-fill');
+          barEl.classList.remove('hidden');
+          fill.style.width = '2%';
+          if (statusEl) {
+            statusEl.classList.remove('hidden');
+            statusEl.textContent = `جارٍ تجهيز الرفع (${formatBytesMb(file.size)})...`;
+          }
+
+          // Use fast single upload for small images (< 8MB), resumable 4MB chunked upload for all videos/large files
+          if (!file.type.startsWith('video/') && file.size <= 8 * 1024 * 1024) {
+            return new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open('POST', '/api/admin/upload');
+              xhr.setRequestHeader('Authorization', 'Bearer ' + authToken);
+              xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+              xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+              xhr.upload.onprogress = (e) => {
+                if (!e.lengthComputable) return;
+                const pct = Math.min(99, Math.round((e.loaded / e.total) * 100));
+                fill.style.width = pct + '%';
+                if (statusEl) statusEl.textContent = `جارٍ رفع الصورة... ${pct}%`;
+              };
+              xhr.onload = () => {
+                fill.style.width = '100%';
+                try {
+                  const json = JSON.parse(xhr.responseText || '{}');
+                  if (xhr.status >= 200 && xhr.status < 300) resolve(json.url);
+                  else reject(new Error(json.error || 'فشل رفع الصورة.'));
+                } catch {
+                  reject(new Error('استجابة غير صالحة من الخادم.'));
+                }
+              };
+              xhr.onerror = () => reject(new Error('انقطع الاتصال أثناء رفع الصورة.'));
+              xhr.send(file);
+            });
+          }
+
+          const init = await api('/api/admin/upload/init', {
+            method: 'POST',
+            body: {
+              fileName: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              totalSize: file.size,
+            },
+          });
+
+          const uploadId = init.uploadId;
+          const chunkSize = init.chunkSize || 4 * 1024 * 1024;
+          let cancelled = false;
+          let currentXhr = null;
+          activeUploadCancel = () => {
+            cancelled = true;
+            if (currentXhr) currentXhr.abort();
+            api(`/api/admin/upload/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
+          };
+
+          const cancelBtn = $('cancelUploadBtn');
+          if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+          try {
+            let offset = 0;
+            const totalChunks = Math.ceil(file.size / chunkSize);
+            let chunkIndex = 0;
+
+            while (offset < file.size) {
+              if (cancelled) throw new Error('تم إلغاء الرفع.');
+              const end = Math.min(offset + chunkSize, file.size);
+              const blob = file.slice(offset, end);
+              chunkIndex += 1;
+
+              let attempt = 0;
+              while (true) {
+                if (cancelled) throw new Error('تم إلغاء الرفع.');
+                try {
+                  await new Promise((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    currentXhr = xhr;
+                    xhr.open('PUT', `/api/admin/upload/chunk/${encodeURIComponent(uploadId)}?offset=${offset}`);
+                    xhr.setRequestHeader('Authorization', 'Bearer ' + authToken);
+                    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+                    xhr.upload.onprogress = (e) => {
+                      if (!e.lengthComputable) return;
+                      const uploadedSoFar = offset + e.loaded;
+                      const pct = Math.min(99, Math.round((uploadedSoFar / file.size) * 100));
+                      fill.style.width = pct + '%';
+                      if (statusEl) {
+                        statusEl.textContent = `جارٍ الرفع المجزأ: ${formatBytesMb(uploadedSoFar)} / ${formatBytesMb(file.size)} (${pct}%) · جزء ${chunkIndex}/${totalChunks}`;
+                      }
+                    };
+
+                    xhr.onload = () => {
+                      if (xhr.status >= 200 && xhr.status < 300) {
+                        resolve();
+                      } else {
+                        let msg = 'فشل رفع جزء من الفيديو.';
+                        try {
+                          msg = JSON.parse(xhr.responseText || '{}').error || msg;
+                        } catch {}
+                        reject(new Error(msg));
+                      }
+                    };
+                    xhr.onerror = () => reject(new Error('انقطاع مؤقت في الاتصال.'));
+                    xhr.onabort = () => reject(new Error('تم إلغاء الرفع.'));
+                    xhr.send(blob);
+                  });
+                  break;
+                } catch (err) {
+                  if (cancelled) throw err;
+                  attempt += 1;
+                  if (attempt >= 3) throw err;
+                  if (statusEl) {
+                    statusEl.textContent = `إعادة محاولة الجزء ${chunkIndex} (${attempt}/3)...`;
+                  }
+                  await new Promise((r) => setTimeout(r, 1200 * attempt));
+                }
+              }
+              offset = end;
+            }
+
+            if (statusEl) statusEl.textContent = 'جارٍ تجميع ملف الفيديو على الخادم...';
+            const done = await api(`/api/admin/upload/complete/${encodeURIComponent(uploadId)}`, {
+              method: 'POST',
+            });
+            fill.style.width = '100%';
+            if (statusEl) statusEl.textContent = `اكتمل رفع الفيديو بنجاح (${formatBytesMb(file.size)}).`;
+            return done.url;
+          } finally {
+            activeUploadCancel = null;
+            if (cancelBtn) cancelBtn.classList.add('hidden');
+          }
+        }
+
+        function showAuthScreen() {
+          $('authScreen').classList.remove('hidden');
+          $('studioScreen').classList.add('hidden');
+          if (needsSetup) {
+            $('authHeading').textContent = 'إعداد كلمة مرور المالك لأول مرة';
+            $('authDesc').textContent =
+              'اختر كلمة مرور قوية لحماية صفحة الإدارة الخاصة بك. بعد الحفظ سيُقفل الإعداد تلقائياً ولا يستطيع أحد غيرك الدخول.';
+            $('confirmWrap').classList.remove('hidden');
+            $('authSubmitBtn').textContent = 'حفظ كلمة المرور والدخول';
+          } else {
+            $('authHeading').textContent = 'دخول المالك الخاص';
+            $('authDesc').textContent =
+              'هذه الصفحة خاصة ومفصولة عن موقع الزوار. أدخل كلمة المرور للمتابعة.';
+            $('confirmWrap').classList.add('hidden');
+            $('authSubmitBtn').textContent = 'تسجيل الدخول';
+          }
+        }
+
+        function showStudio() {
+          $('authScreen').classList.add('hidden');
+          $('studioScreen').classList.remove('hidden');
+          if (usingEnvPassword) {
+            $('securityNote').textContent =
+              'كلمة المرور مُدارة حالياً عبر متغير البيئة ADMIN_PASSWORD في إعدادات المشروع.';
+            $('changePassForm').classList.add('hidden');
+          } else {
+            $('changePassForm').classList.remove('hidden');
+          }
+          renderAll();
+        }
+
+        async function loadStatus() {
+          try {
+            const st = await api('/api/admin/status');
+            needsSetup = Boolean(st.needsSetup);
+            usingEnvPassword = Boolean(st.usingEnvPassword);
+            if (st.authenticated && authToken) {
+              await refreshCatalog();
+              showStudio();
+            } else {
+              showAuthScreen();
+            }
+          } catch (err) {
+            $('authHeading').textContent = 'تعذر الاتصال بالخادم';
+            $('authError').textContent = err.message;
+            $('authError').classList.remove('hidden');
+          }
+        }
+
+        async function refreshCatalog() {
+          catalog = await api('/api/admin/catalog');
+          renderAll();
+        }
+
+        function formatNum(n) {
+          if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'م';
+          if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'ألف';
+          return String(n);
+        }
+
+        function renderAll() {
+          const totalEps = catalog.series.reduce((s, x) => s + (x.episodes?.length || 0), 0);
+          const totalViews = catalog.series.reduce((s, x) => s + (x.views || 0), 0);
+
+          const kpiGrid = $('kpiGrid');
+          kpiGrid.replaceChildren(
+            ...[
+              { label: 'المسلسلات', value: catalog.series.length },
+              { label: 'الحلقات والمقاطع', value: totalEps },
+              { label: 'القوائم المنشورة', value: catalog.lists.length },
+              { label: 'إجمالي المشاهدات', value: formatNum(totalViews) },
+            ].map((k) =>
+              el('div', { class: 'card' }, [
+                el('div', { class: 'muted', text: k.label }),
+                el('div', { class: 'kpi-value mono', text: String(k.value) }),
+              ])
+            )
+          );
+
+          renderSeriesChecks();
+          renderSeriesList();
+          renderEpisodeSeriesSelect();
+          renderEpisodesList();
+          renderListsView();
+        }
+
+        function renderSeriesChecks(selectedIds) {
+          const wrap = $('seriesListsChecks');
+          const checkedSet = new Set(selectedIds || []);
+          wrap.replaceChildren(
+            ...catalog.lists.map((l) => {
+              const cb = el('input', { type: 'checkbox', value: l.id });
+              cb.checked = checkedSet.has(l.id);
+              return el('label', { class: 'check-item' }, [cb, el('span', { text: l.title })]);
+            })
+          );
+          if (catalog.lists.length === 0) {
+            wrap.appendChild(el('span', { class: 'muted', text: 'لا توجد قوائم بعد.' }));
+          }
+        }
+
+        function renderSeriesList() {
+          const wrap = $('seriesListWrap');
+          if (catalog.series.length === 0) {
+            wrap.replaceChildren(el('p', { class: 'muted', text: 'لا توجد مسلسلات مضافة بعد.' }));
+            return;
+          }
+          wrap.replaceChildren(
+            ...catalog.series.map((s) => {
+              const imgUrl = safeUrl(s.posterUrl);
+              const thumb = imgUrl
+                ? el('img', { src: imgUrl, alt: s.title, class: 'thumb' })
+                : el('div', { class: 'thumb' });
+
+              return el('div', { class: 'row-item' }, [
+                el('div', { class: 'flex-row' }, [
+                  thumb,
+                  el('div', {}, [
+                    el('div', { style: 'font-weight: 700; font-size: 14.5px;', text: s.title + (s.featured ? ' ★ رئيسي' : '') }),
+                    el('div', {
+                      class: 'muted',
+                      text: `${s.genre} · ${s.year} · ${s.status} · ${(s.episodes || []).length} مقطع · ${formatNum(s.views)} مشاهدة`,
+                    }),
+                  ]),
+                ]),
+                el('div', { class: 'flex-row' }, [
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'المقاطع',
+                    onClick: () => {
+                      switchTab('episodes');
+                      $('epSeriesSelect').value = s.id;
+                      renderEpisodesList();
+                    },
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'تعديل',
+                    onClick: () => populateSeriesForm(s),
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-danger btn-sm',
+                    text: 'حذف',
+                    onClick: async () => {
+                      if (!confirm(`هل تريد حذف مسلسل «${s.title}» وجميع حلقاته؟`)) return;
+                      try {
+                        await api(`/api/admin/series/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
+                        toast('تم حذف المسلسل.');
+                        await refreshCatalog();
+                      } catch (e) {
+                        toast(e.message, true);
+                      }
+                    },
+                  }),
+                ]),
+              ]);
+            })
+          );
+        }
+
+        function populateSeriesForm(s) {
+          $('seriesEditId').value = s.id;
+          $('seriesFormTitle').textContent = 'تعديل المسلسل: ' + s.title;
+          $('resetSeriesBtn').classList.remove('hidden');
+          $('sTitle').value = s.title;
+          $('sGenre').value = s.genre;
+          $('sTagline').value = s.tagline || '';
+          $('sSynopsis').value = s.synopsis || '';
+          $('sCast').value = (s.cast || []).join('، ');
+          $('sYear').value = s.year;
+          $('sRating').value = s.rating;
+          $('sPosterUrl').value = s.posterUrl || '';
+          $('sBannerUrl').value = s.bannerUrl || '';
+          $('sStatus').value = s.status;
+          $('sFeatured').checked = Boolean(s.featured);
+          const inLists = catalog.lists.filter((l) => (l.seriesIds || []).includes(s.id)).map((l) => l.id);
+          renderSeriesChecks(inLists);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function resetSeriesForm() {
+          $('seriesForm').reset();
+          $('seriesEditId').value = '';
+          $('sYear').value = '2026';
+          $('sRating').value = '8.8';
+          $('seriesFormTitle').textContent = 'إضافة مسلسل جديد';
+          $('resetSeriesBtn').classList.add('hidden');
+          renderSeriesChecks([]);
+        }
+
+        function renderEpisodeSeriesSelect() {
+          const sel = $('epSeriesSelect');
+          const prev = sel.value;
+          sel.replaceChildren(
+            ...catalog.series.map((s) => el('option', { value: s.id, text: s.title }))
+          );
+          if (prev && catalog.series.some((s) => s.id === prev)) sel.value = prev;
+        }
+
+        function suggestNextEpisodeNumber() {
+          const seriesId = $('epSeriesSelect').value;
+          const series = catalog.series.find((s) => s.id === seriesId);
+          if (!series || $('epEditId').value) return;
+          const kind = $('eKind').value;
+          const sameKind = (series.episodes || []).filter((e) => e.kind === kind);
+          const maxNum = sameKind.reduce((m, e) => Math.max(m, Number(e.number) || 0), 0);
+          $('eNumber').value = String(maxNum + 1);
+        }
+
+        function renderEpisodesList() {
+          const wrap = $('episodesListWrap');
+          const seriesId = $('epSeriesSelect').value;
+          const series = catalog.series.find((s) => s.id === seriesId);
+          if (!series) {
+            wrap.replaceChildren(el('p', { class: 'muted', text: 'أضف مسلسلاً أولاً لإضافة الحلقات والمقاطع.' }));
+            return;
+          }
+          const eps = series.episodes || [];
+          suggestNextEpisodeNumber();
+          if (eps.length === 0) {
+            wrap.replaceChildren(el('p', { class: 'muted', text: 'لا توجد حلقات أو مقاطع لهذا المسلسل بعد.' }));
+            return;
+          }
+
+          async function moveEpisode(idx, delta) {
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= eps.length) return;
+            const ids = eps.map((e) => e.id);
+            const [moved] = ids.splice(idx, 1);
+            ids.splice(targetIdx, 0, moved);
+            try {
+              await api(`/api/admin/series/${encodeURIComponent(series.id)}/episodes/reorder`, {
+                method: 'POST',
+                body: { orderedIds: ids },
+              });
+              toast('تم تحديث ترتيب الحلقات.');
+              await refreshCatalog();
+            } catch (e) {
+              toast(e.message, true);
+            }
+          }
+
+          wrap.replaceChildren(
+            ...eps.map((ep, idx) => {
+              const tUrl = safeUrl(ep.thumbnailUrl || series.bannerUrl || series.posterUrl);
+              const kindLabel = ep.kind === 'clip' ? 'مقطع' : ep.kind === 'trailer' ? 'إعلان' : 'حلقة';
+              return el('div', { class: 'row-item' }, [
+                el('div', { class: 'flex-row' }, [
+                  tUrl ? el('img', { src: tUrl, alt: ep.title, class: 'thumb-wide' }) : el('div', { class: 'thumb-wide' }),
+                  el('div', {}, [
+                    el('div', { style: 'font-weight: 600;', text: `${kindLabel} ${ep.number}: ${ep.title}` }),
+                    el('div', {
+                      class: 'muted',
+                      text: `${ep.duration || '—'} · ${ep.videoUrl ? 'فيديو جاهز للتشغيل' : 'معاينة بصرية فقط'} · ${formatNum(ep.views)} مشاهدة`,
+                    }),
+                  ]),
+                ]),
+                el('div', { class: 'flex-row' }, [
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'أعلى',
+                    disabled: idx === 0 || eps[idx - 1].kind !== ep.kind,
+                    onClick: () => moveEpisode(idx, -1),
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'أسفل',
+                    disabled: idx === eps.length - 1 || eps[idx + 1].kind !== ep.kind,
+                    onClick: () => moveEpisode(idx, 1),
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'تعديل',
+                    onClick: () => populateEpForm(ep),
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-danger btn-sm',
+                    text: 'حذف',
+                    onClick: async () => {
+                      if (!confirm(`حذف «${ep.title}»؟`)) return;
+                      try {
+                        await api(
+                          `/api/admin/series/${encodeURIComponent(series.id)}/episodes/${encodeURIComponent(ep.id)}`,
+                          { method: 'DELETE' }
+                        );
+                        toast('تم حذف المقطع.');
+                        await refreshCatalog();
+                      } catch (e) {
+                        toast(e.message, true);
+                      }
+                    },
+                  }),
+                ]),
+              ]);
+            })
+          );
+        }
+
+        function populateEpForm(ep) {
+          $('epEditId').value = ep.id;
+          $('epFormTitle').textContent = 'تعديل: ' + ep.title;
+          $('resetEpBtn').classList.remove('hidden');
+          $('eTitle').value = ep.title;
+          $('eNumber').value = ep.number;
+          $('eKind').value = ep.kind;
+          $('eDuration').value = ep.duration || '';
+          $('eThumbUrl').value = ep.thumbnailUrl || '';
+          $('eVideoUrl').value = ep.videoUrl || '';
+          $('eDesc').value = ep.description || '';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function resetEpForm() {
+          $('epForm').reset();
+          $('epEditId').value = '';
+          $('epFormTitle').textContent = 'إضافة حلقة أو مقطع';
+          $('resetEpBtn').classList.add('hidden');
+          $('epUploadStatus').classList.add('hidden');
+          $('epUploadBar').classList.add('hidden');
+          suggestNextEpisodeNumber();
+        }
+
+        function renderListsView(selectedSeriesIds) {
+          const checkWrap = $('listSeriesChecks');
+          const selSet = new Set(selectedSeriesIds || []);
+          checkWrap.replaceChildren(
+            ...catalog.series.map((s) => {
+              const cb = el('input', { type: 'checkbox', value: s.id });
+              cb.checked = selSet.has(s.id);
+              return el('label', { class: 'check-item' }, [cb, el('span', { text: s.title })]);
+            })
+          );
+
+          const wrap = $('listsWrap');
+          if (catalog.lists.length === 0) {
+            wrap.replaceChildren(el('p', { class: 'muted', text: 'لا توجد قوائم بعد.' }));
+            return;
+          }
+          wrap.replaceChildren(
+            ...catalog.lists.map((l, idx) =>
+              el('div', { class: 'row-item' }, [
+                el('div', {}, [
+                  el('div', { style: 'font-weight: 700;', text: `${idx + 1}. ${l.title}` }),
+                  el('div', {
+                    class: 'muted',
+                    text: `${l.subtitle || 'بدون وصف'} · ${(l.seriesIds || []).length} مسلسل`,
+                  }),
+                ]),
+                el('div', { class: 'flex-row' }, [
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'أعلى',
+                    disabled: idx === 0,
+                    onClick: async () => {
+                      const prev = catalog.lists[idx - 1];
+                      await api(`/api/admin/lists/${encodeURIComponent(l.id)}`, { method: 'PUT', body: { order: prev.order } });
+                      await api(`/api/admin/lists/${encodeURIComponent(prev.id)}`, { method: 'PUT', body: { order: l.order } });
+                      await refreshCatalog();
+                    },
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-ghost btn-sm',
+                    text: 'تعديل',
+                    onClick: () => {
+                      $('listEditId').value = l.id;
+                      $('listFormTitle').textContent = 'تعديل القائمة: ' + l.title;
+                      $('resetListBtn').classList.remove('hidden');
+                      $('lTitle').value = l.title;
+                      $('lSubtitle').value = l.subtitle || '';
+                      renderListsView(l.seriesIds || []);
+                    },
+                  }),
+                  el('button', {
+                    type: 'button',
+                    class: 'btn btn-danger btn-sm',
+                    text: 'حذف',
+                    onClick: async () => {
+                      if (!confirm(`حذف قائمة «${l.title}»؟`)) return;
+                      await api(`/api/admin/lists/${encodeURIComponent(l.id)}`, { method: 'DELETE' });
+                      toast('تم حذف القائمة.');
+                      await refreshCatalog();
+                    },
+                  }),
+                ]),
+              ])
+            )
+          );
+        }
+
+        function switchTab(tab) {
+          activeTab = tab;
+          document.querySelectorAll('.tab').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.tab === tab);
+          });
+          ['series', 'episodes', 'lists', 'security'].forEach((t) => {
+            $('tab-' + t).classList.toggle('hidden', t !== tab);
+          });
+        }
+
+        document.querySelectorAll('.tab').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // Auth submit
+        $('authForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          $('authError').classList.add('hidden');
+          const password = $('authPassword').value;
+          try {
+            if (needsSetup) {
+              const confirmPass = $('authPasswordConfirm').value;
+              if (password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+              if (password !== confirmPass) throw new Error('كلمتا المرور غير متطابقتين.');
+              const data = await api('/api/admin/setup', { method: 'POST', body: { password } });
+              authToken = data.token;
+              needsSetup = false;
+              toast('تم تعيين كلمة المرور بنجاح.');
+            } else {
+              const data = await api('/api/admin/login', { method: 'POST', body: { password } });
+              authToken = data.token;
+            }
+            $('authPassword').value = '';
+            $('authPasswordConfirm').value = '';
+            await refreshCatalog();
+            showStudio();
+          } catch (err) {
+            $('authError').textContent = err.message;
+            $('authError').classList.remove('hidden');
+          }
+        });
+
+        $('logoutBtn').addEventListener('click', async () => {
+          try {
+            await api('/api/admin/logout', { method: 'POST' });
+          } catch {}
+          authToken = null;
+          showAuthScreen();
+        });
+
+        // Upload handlers
+        $('sPosterFile').addEventListener('change', async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const url = await uploadFileWithProgress(f, $('seriesUploadBar'));
+            $('sPosterUrl').value = url;
+            toast('تم رفع صورة البوستر.');
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            $('seriesUploadBar').classList.add('hidden');
+            e.target.value = '';
+          }
+        });
+
+        $('sBannerFile').addEventListener('change', async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const url = await uploadFileWithProgress(f, $('seriesUploadBar'));
+            $('sBannerUrl').value = url;
+            toast('تم رفع صورة البانر.');
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            $('seriesUploadBar').classList.add('hidden');
+            e.target.value = '';
+          }
+        });
+
+        $('eThumbFile').addEventListener('change', async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const url = await uploadFileWithProgress(f, $('epUploadBar'), $('epUploadStatus'));
+            $('eThumbUrl').value = url;
+            toast('تم رفع الصورة المصغرة.');
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            e.target.value = '';
+          }
+        });
+
+        $('cancelUploadBtn').addEventListener('click', () => {
+          if (activeUploadCancel) activeUploadCancel();
+        });
+
+        $('eKind').addEventListener('change', suggestNextEpisodeNumber);
+
+        $('eVideoFile').addEventListener('change', async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            if (!$('eDuration').value.trim()) {
+              const detected = await detectVideoDuration(f);
+              if (detected) $('eDuration').value = detected;
+            }
+            if (!$('eTitle').value.trim()) {
+              $('eTitle').value = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+            }
+            const url = await uploadFileWithProgress(f, $('epUploadBar'), $('epUploadStatus'));
+            $('eVideoUrl').value = url;
+            toast('تم رفع الفيديو بنجاح وأصبح جاهزاً للتشغيل.');
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            e.target.value = '';
+          }
+        });
+
+        // Series form submit
+        $('seriesForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const listIds = Array.from($('seriesListsChecks').querySelectorAll('input:checked')).map((i) => i.value);
+          const payload = {
+            title: $('sTitle').value.trim(),
+            genre: $('sGenre').value.trim(),
+            tagline: $('sTagline').value.trim(),
+            synopsis: $('sSynopsis').value.trim(),
+            cast: $('sCast').value.split(/[,،]+/).map((x) => x.trim()).filter(Boolean),
+            year: Number($('sYear').value),
+            rating: $('sRating').value.trim(),
+            posterUrl: $('sPosterUrl').value.trim(),
+            bannerUrl: $('sBannerUrl').value.trim(),
+            status: $('sStatus').value,
+            featured: $('sFeatured').checked,
+            listIds,
+          };
+          const editId = $('seriesEditId').value;
+          try {
+            if (editId) {
+              await api(`/api/admin/series/${encodeURIComponent(editId)}`, { method: 'PUT', body: payload });
+              toast('تم تحديث بيانات المسلسل.');
+            } else {
+              await api('/api/admin/series', { method: 'POST', body: payload });
+              toast('تمت إضافة المسلسل بنجاح.');
+            }
+            resetSeriesForm();
+            await refreshCatalog();
+          } catch (err) {
+            toast(err.message, true);
+          }
+        });
+
+        $('resetSeriesBtn').addEventListener('click', resetSeriesForm);
+        $('epSeriesSelect').addEventListener('change', renderEpisodesList);
+
+        // Episode form submit
+        $('epForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const seriesId = $('epSeriesSelect').value;
+          if (!seriesId) {
+            toast('اختر مسلسلاً أولاً.', true);
+            return;
+          }
+          const payload = {
+            title: $('eTitle').value.trim(),
+            number: Number($('eNumber').value) || 1,
+            kind: $('eKind').value,
+            duration: $('eDuration').value.trim(),
+            thumbnailUrl: $('eThumbUrl').value.trim(),
+            videoUrl: $('eVideoUrl').value.trim(),
+            description: $('eDesc').value.trim(),
+          };
+          const editId = $('epEditId').value;
+          try {
+            if (editId) {
+              await api(
+                `/api/admin/series/${encodeURIComponent(seriesId)}/episodes/${encodeURIComponent(editId)}`,
+                { method: 'PUT', body: payload }
+              );
+              toast('تم تحديث المقطع.');
+            } else {
+              await api(`/api/admin/series/${encodeURIComponent(seriesId)}/episodes`, {
+                method: 'POST',
+                body: payload,
+              });
+              toast('تمت إضافة الحلقة / المقطع.');
+            }
+            resetEpForm();
+            await refreshCatalog();
+          } catch (err) {
+            toast(err.message, true);
+          }
+        });
+
+        $('resetEpBtn').addEventListener('click', resetEpForm);
+
+        // List form submit
+        $('listForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const seriesIds = Array.from($('listSeriesChecks').querySelectorAll('input:checked')).map((i) => i.value);
+          const payload = {
+            title: $('lTitle').value.trim(),
+            subtitle: $('lSubtitle').value.trim(),
+            seriesIds,
+          };
+          const editId = $('listEditId').value;
+          try {
+            if (editId) {
+              await api(`/api/admin/lists/${encodeURIComponent(editId)}`, { method: 'PUT', body: payload });
+              toast('تم تحديث القائمة.');
+            } else {
+              await api('/api/admin/lists', { method: 'POST', body: payload });
+              toast('تم إنشاء القائمة الجديدة.');
+            }
+            $('listForm').reset();
+            $('listEditId').value = '';
+            $('listFormTitle').textContent = 'إنشاء قائمة جديدة في الصفحة الرئيسية';
+            $('resetListBtn').classList.add('hidden');
+            await refreshCatalog();
+          } catch (err) {
+            toast(err.message, true);
+          }
+        });
+
+        $('resetListBtn').addEventListener('click', () => {
+          $('listForm').reset();
+          $('listEditId').value = '';
+          $('listFormTitle').textContent = 'إنشاء قائمة جديدة في الصفحة الرئيسية';
+          $('resetListBtn').classList.add('hidden');
+          renderListsView([]);
+        });
+
+        // Change password
+        $('changePassForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fb = $('passFeedback');
+          fb.classList.add('hidden');
+          try {
+            await api('/api/admin/change-password', {
+              method: 'POST',
+              body: { currentPassword: $('curPass').value, newPassword: $('newPass').value },
+            });
+            fb.className = 'ok-text';
+            fb.textContent = 'تم تحديث كلمة المرور بنجاح.';
+            $('changePassForm').reset();
+          } catch (err) {
+            fb.className = 'error-text';
+            fb.textContent = err.message;
+          }
+          fb.classList.remove('hidden');
+        });
+
+        loadStatus();
+      })();
+    </script>
+  </body>
+</html>

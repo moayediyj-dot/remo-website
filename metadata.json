@@ -1,0 +1,6 @@
+{
+  "name": "Remo",
+  "description": "منصة إبداعية لاكتشاف وحفظ ومشاركة الدبابيس والمقاطع البصرية بأسلوب Pinterest باللونين الأسود والبنفسجي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
