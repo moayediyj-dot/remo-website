@@ -7,11 +7,61 @@ interface WorkerKV {
   put(key: string, value: string): Promise<void>;
 }
 
+interface R2HttpMetadata {
+  contentType?: string;
+  cacheControl?: string;
+}
+
+interface R2ObjectLike {
+  size: number;
+  etag?: string;
+  httpMetadata?: R2HttpMetadata;
+}
+
+interface R2ObjectBodyLike extends R2ObjectLike {
+  body: ReadableStream;
+  range?: { offset: number; length: number };
+}
+
+interface R2UploadedPartLike {
+  partNumber: number;
+  etag: string;
+}
+
+interface R2MultipartUploadLike {
+  readonly uploadId: string;
+  uploadPart(
+    partNumber: number,
+    value: ArrayBuffer | ArrayBufferView | ReadableStream,
+  ): Promise<R2UploadedPartLike>;
+  complete(uploadedParts: R2UploadedPartLike[]): Promise<R2ObjectLike>;
+  abort(): Promise<void>;
+}
+
+interface R2BucketLike {
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | ReadableStream,
+    options?: { httpMetadata?: R2HttpMetadata },
+  ): Promise<R2ObjectLike | null>;
+  get(
+    key: string,
+    options?: { range?: { offset?: number; length?: number; suffix?: number } },
+  ): Promise<R2ObjectBodyLike | null>;
+  head(key: string): Promise<R2ObjectLike | null>;
+  createMultipartUpload(
+    key: string,
+    options?: { httpMetadata?: R2HttpMetadata },
+  ): Promise<R2MultipartUploadLike>;
+  resumeMultipartUpload(key: string, uploadId: string): R2MultipartUploadLike;
+}
+
 interface Env {
   ASSETS: WorkerAssets;
   ADMIN_PASSWORD?: string;
   SESSION_SECRET?: string;
   REMO_KV?: WorkerKV;
+  REMO_R2?: R2BucketLike;
 }
 
 interface PublicFirebaseConfig {
@@ -95,9 +145,152 @@ const JSON_HEADERS = {
 };
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]{1,160}$/;
+const SAFE_R2_KEY_RE = /^media\/[a-zA-Z0-9._-]{1,160}$/;
 const CATALOG_KV_KEY = 'remo_catalog_v1';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const CATALOG_CACHE_TTL_SEC = 120;
+const R2_MULTIPART_CHUNK_BYTES = 6 * 1024 * 1024; // 6 MB (above R2 5 MiB minimum part size)
+const MAX_R2_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB
+const MAX_R2_RANGE_BYTES = 4 * 1024 * 1024; // 4 MB smooth streaming chunk
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/x-m4v': '.m4v',
+  'video/m4v': '.m4v',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/x-matroska': '.mkv',
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+};
+
+function resolveUploadType(
+  mimeRaw: string,
+  fileNameRaw?: string,
+): { ext: string; mime: string } | null {
+  const cleanMime = String(mimeRaw || '').split(';')[0].trim().toLowerCase();
+  if (MIME_TO_EXT[cleanMime]) return { ext: MIME_TO_EXT[cleanMime], mime: cleanMime };
+  if (fileNameRaw) {
+    const dot = fileNameRaw.lastIndexOf('.');
+    if (dot >= 0) {
+      const ext = fileNameRaw.slice(dot).trim().toLowerCase();
+      if (EXT_TO_MIME[ext]) return { ext, mime: EXT_TO_MIME[ext] };
+    }
+  }
+  return null;
+}
+
+function getExtFromName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot).toLowerCase() : '';
+}
+
+async function serveR2Media(
+  request: Request,
+  env: Env,
+  filename: string,
+): Promise<Response | null> {
+  if (!env.REMO_R2 || !SAFE_FILENAME_RE.test(filename)) return null;
+  const key = `media/${filename}`;
+  const headObj = await env.REMO_R2.head(key);
+  if (!headObj) return null;
+
+  const totalSize = headObj.size;
+  const ext = getExtFromName(filename);
+  const contentType =
+    headObj.httpMetadata?.contentType || EXT_TO_MIME[ext] || 'application/octet-stream';
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': contentType,
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  };
+  if (headObj.etag) baseHeaders['ETag'] = headObj.etag;
+
+  if (request.method.toUpperCase() === 'HEAD') {
+    baseHeaders['Content-Length'] = String(totalSize);
+    return new Response(null, { status: 200, headers: baseHeaders });
+  }
+
+  const isVideo = contentType.startsWith('video/');
+  const rangeHeader = request.headers.get('range');
+
+  if (isVideo && totalSize > 0) {
+    let start = 0;
+    let end = Math.min(MAX_R2_RANGE_BYTES - 1, totalSize - 1);
+
+    if (rangeHeader && rangeHeader.trim().startsWith('bytes=')) {
+      const spec = rangeHeader.trim().slice(6).split(',')[0].trim();
+      const match = /^(\d*)-(\d*)$/.exec(spec);
+      if (!match || (match[1] === '' && match[2] === '')) {
+        return new Response(null, {
+          status: 416,
+          headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+        });
+      }
+      if (match[1] === '') {
+        const suffix = Number(match[2]);
+        if (!Number.isFinite(suffix) || suffix <= 0) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        start = Math.max(0, totalSize - Math.min(suffix, MAX_R2_RANGE_BYTES));
+        end = totalSize - 1;
+      } else {
+        start = Number(match[1]);
+        if (!Number.isFinite(start) || start < 0 || start >= totalSize) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        const reqEnd = match[2] !== '' ? Number(match[2]) : totalSize - 1;
+        if (!Number.isFinite(reqEnd) || reqEnd < start) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        end = Math.min(reqEnd, start + MAX_R2_RANGE_BYTES - 1, totalSize - 1);
+      }
+    }
+
+    const length = end - start + 1;
+    const obj = await env.REMO_R2.get(key, { range: { offset: start, length } });
+    if (!obj) return null;
+    return new Response(obj.body, {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        'Content-Length': String(length),
+      },
+    });
+  }
+
+  const fullObj = await env.REMO_R2.get(key);
+  if (!fullObj) return null;
+  baseHeaders['Content-Length'] = String(totalSize);
+  return new Response(fullObj.body, { status: 200, headers: baseHeaders });
+}
 
 const failedLoginAttempts = new Map<string, number[]>();
 const revokedTokens = new Set<string>();
@@ -675,6 +868,7 @@ export default {
           cloudOnly: true,
           missingSecret: !hasEnvPass,
           kvBound: Boolean(env.REMO_KV),
+          r2Bound: Boolean(env.REMO_R2),
         });
       }
 
@@ -729,17 +923,183 @@ export default {
         );
       }
 
-      // Direct file uploads are not stored on Worker disk (use YouTube / Cloudflare R2 / direct MP4 URL)
-      if (pathname.startsWith('/api/admin/upload')) {
+      // --- CLOUDFLARE R2 MEDIA STREAMING (/uploads/* & /api/media/*) ---
+      if (
+        (pathname.startsWith('/uploads/') || pathname.startsWith('/api/media/')) &&
+        (method === 'GET' || method === 'HEAD')
+      ) {
+        const prefix = pathname.startsWith('/uploads/') ? '/uploads/' : '/api/media/';
+        const rawFile = pathname.slice(prefix.length);
+        const r2Res = await serveR2Media(request, env, rawFile);
+        if (r2Res) return r2Res;
+        const assetFallback = await env.ASSETS.fetch(request);
+        if (assetFallback.ok && !(assetFallback.headers.get('content-type') || '').includes('text/html')) {
+          return assetFallback;
+        }
+        return jsonResponse({ error: 'ملف الوسائط غير موجود.' }, 404);
+      }
+
+      // --- CLOUDFLARE R2 DIRECT & MULTIPART UPLOADS ---
+      const missingR2Msg =
+        'لتفعيل رفع الصور والفيديوهات مباشرةً من الموقع، أضف ربط تخزين مجاني R2 في Cloudflare: Settings ← Bindings ← + Add binding ← R2 bucket باسم REMO_R2.';
+
+      if (pathname === '/api/admin/upload/init' && method === 'POST') {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
+        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+
+        const bodyRes = await readJsonBody<{
+          fileName?: unknown;
+          mimeType?: unknown;
+          totalSize?: unknown;
+        }>(request);
+        if (!bodyRes.ok) return jsonResponse({ error: 'صيغة JSON غير صالحة.' }, 400);
+
+        const fileNameRaw = typeof bodyRes.body.fileName === 'string' ? bodyRes.body.fileName : '';
+        const mimeRaw = typeof bodyRes.body.mimeType === 'string' ? bodyRes.body.mimeType : '';
+        const totalSize = Number(bodyRes.body.totalSize || 0);
+        const resolved = resolveUploadType(mimeRaw, fileNameRaw);
+        if (!resolved) {
+          return jsonResponse(
+            { error: 'صيغة الملف غير مدعومة. استخدم MP4 / WEBM / MOV / MKV أو صور JPG / PNG / WEBP.' },
+            400,
+          );
+        }
+        if (!Number.isFinite(totalSize) || totalSize <= 0 || totalSize > MAX_R2_UPLOAD_BYTES) {
+          return jsonResponse({ error: 'حجم الملف غير صالح أو يتجاوز الحد الأقصى (4 جيجابايت).' }, 413);
+        }
+
+        const finalFileName = `${Date.now()}-${randomHex(6)}${resolved.ext}`;
+        const key = `media/${finalFileName}`;
+        const mp = await env.REMO_R2.createMultipartUpload(key, {
+          httpMetadata: {
+            contentType: resolved.mime,
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+        });
         return jsonResponse(
           {
-            error:
-              'على Cloudflare Workers لا يوجد تخزين ملفات محلي. ارفع الفيديو على YouTube (غير مدرج) أو Cloudflare R2 والصق الرابط المباشر في خانة رابط الفيديو.',
+            uploadId: mp.uploadId,
+            key,
+            fileName: finalFileName,
+            chunkSize: R2_MULTIPART_CHUNK_BYTES,
+            mime: resolved.mime,
           },
-          400,
+          201,
         );
+      }
+
+      const r2ChunkMatch = /^\/api\/admin\/upload\/chunk\/([^/]+)$/.exec(pathname);
+      if (r2ChunkMatch && method === 'PUT') {
+        const authErr = await requireAdmin(request, env);
+        if (authErr) return authErr;
+        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+
+        const uploadId = decodeURIComponent(r2ChunkMatch[1]);
+        const key = url.searchParams.get('key') || '';
+        const partNumber = Number(url.searchParams.get('partNumber') || '0');
+        if (!SAFE_R2_KEY_RE.test(key) || !Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10000) {
+          return jsonResponse({ error: 'بيانات جزء الفيديو غير صالحة.' }, 400);
+        }
+
+        const bodyBuf = await request.arrayBuffer();
+        if (bodyBuf.byteLength === 0 || bodyBuf.byteLength > R2_MULTIPART_CHUNK_BYTES + 2 * 1024 * 1024) {
+          return jsonResponse({ error: 'حجم الجزء غير صالح.' }, 413);
+        }
+        const mp = env.REMO_R2.resumeMultipartUpload(key, uploadId);
+        const uploaded = await mp.uploadPart(partNumber, bodyBuf);
+        return jsonResponse({ ok: true, partNumber: uploaded.partNumber, etag: uploaded.etag });
+      }
+
+      const r2CompleteMatch = /^\/api\/admin\/upload\/complete\/([^/]+)$/.exec(pathname);
+      if (r2CompleteMatch && method === 'POST') {
+        const authErr = await requireAdmin(request, env);
+        if (authErr) return authErr;
+        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+
+        const uploadId = decodeURIComponent(r2CompleteMatch[1]);
+        const bodyRes = await readJsonBody<{
+          key?: unknown;
+          parts?: unknown;
+        }>(request);
+        if (!bodyRes.ok) return jsonResponse({ error: 'صيغة JSON غير صالحة.' }, 400);
+
+        const key = typeof bodyRes.body.key === 'string' ? bodyRes.body.key : '';
+        if (!SAFE_R2_KEY_RE.test(key)) {
+          return jsonResponse({ error: 'مسار الملف غير صالح.' }, 400);
+        }
+        const rawParts = Array.isArray(bodyRes.body.parts) ? bodyRes.body.parts : [];
+        const parts: R2UploadedPartLike[] = rawParts
+          .map((p) => {
+            if (!p || typeof p !== 'object') return null;
+            const pn = Number((p as { partNumber?: unknown }).partNumber);
+            const et = String((p as { etag?: unknown }).etag || '').trim();
+            if (!Number.isInteger(pn) || pn < 1 || !et) return null;
+            return { partNumber: pn, etag: et };
+          })
+          .filter((x): x is R2UploadedPartLike => Boolean(x))
+          .sort((a, b) => a.partNumber - b.partNumber);
+        if (parts.length === 0) {
+          return jsonResponse({ error: 'لم يتم العثور على أجزاء الملف المرفوعة.' }, 400);
+        }
+
+        const mp = env.REMO_R2.resumeMultipartUpload(key, uploadId);
+        const obj = await mp.complete(parts);
+        const fileName = key.slice('media/'.length);
+        return jsonResponse(
+          {
+            url: `/uploads/${fileName}`,
+            size: obj.size,
+            mime: obj.httpMetadata?.contentType || EXT_TO_MIME[getExtFromName(fileName)] || 'video/mp4',
+          },
+          201,
+        );
+      }
+
+      const r2AbortMatch = /^\/api\/admin\/upload\/([^/]+)$/.exec(pathname);
+      if (r2AbortMatch && method === 'DELETE') {
+        const authErr = await requireAdmin(request, env);
+        if (authErr) return authErr;
+        if (env.REMO_R2) {
+          const uploadId = decodeURIComponent(r2AbortMatch[1]);
+          const key = url.searchParams.get('key') || '';
+          if (SAFE_R2_KEY_RE.test(key)) {
+            await env.REMO_R2.resumeMultipartUpload(key, uploadId).abort().catch(() => undefined);
+          }
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      if (pathname === '/api/admin/upload' && method === 'POST') {
+        const authErr = await requireAdmin(request, env);
+        if (authErr) return authErr;
+        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+
+        const rawNameHeader = request.headers.get('x-file-name') || '';
+        let decodedName = rawNameHeader;
+        try {
+          decodedName = decodeURIComponent(rawNameHeader);
+        } catch {}
+        const resolved = resolveUploadType(request.headers.get('content-type') || '', decodedName);
+        if (!resolved) {
+          return jsonResponse({ error: 'نوع الملف غير مدعوم. استخدم JPG/PNG/WEBP أو MP4/WEBM/MOV/MKV.' }, 400);
+        }
+
+        const buf = await request.arrayBuffer();
+        if (buf.byteLength === 0) return jsonResponse({ error: 'الملف فارغ.' }, 400);
+        if (buf.byteLength > 15 * 1024 * 1024) {
+          return jsonResponse({ error: 'للملفات الكبيرة استخدم الرفع المجزأ التلقائي.' }, 413);
+        }
+
+        const fileName = `${Date.now()}-${randomHex(6)}${resolved.ext}`;
+        const key = `media/${fileName}`;
+        await env.REMO_R2.put(key, buf, {
+          httpMetadata: {
+            contentType: resolved.mime,
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+        });
+        return jsonResponse({ url: `/uploads/${fileName}`, size: buf.byteLength, mime: resolved.mime }, 201);
       }
 
       // --- PROTECTED ADMIN CATALOG CRUD ---

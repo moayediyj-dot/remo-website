@@ -766,13 +766,16 @@
           });
 
           const uploadId = init.uploadId;
+          const uploadKey = init.key || '';
           const chunkSize = init.chunkSize || 4 * 1024 * 1024;
+          const uploadedParts = [];
           let cancelled = false;
           let currentXhr = null;
           activeUploadCancel = () => {
             cancelled = true;
             if (currentXhr) currentXhr.abort();
-            api(`/api/admin/upload/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
+            const keyParam = uploadKey ? `?key=${encodeURIComponent(uploadKey)}` : '';
+            api(`/api/admin/upload/${encodeURIComponent(uploadId)}${keyParam}`, { method: 'DELETE' }).catch(() => {});
           };
 
           const cancelBtn = $('cancelUploadBtn');
@@ -788,15 +791,20 @@
               const end = Math.min(offset + chunkSize, file.size);
               const blob = file.slice(offset, end);
               chunkIndex += 1;
+              const currentPart = chunkIndex;
 
               let attempt = 0;
               while (true) {
                 if (cancelled) throw new Error('تم إلغاء الرفع.');
                 try {
-                  await new Promise((resolve, reject) => {
+                  const chunkResp = await new Promise((resolve, reject) => {
                     const xhr = new XMLHttpRequest();
                     currentXhr = xhr;
-                    xhr.open('PUT', `/api/admin/upload/chunk/${encodeURIComponent(uploadId)}?offset=${offset}`);
+                    const keyQs = uploadKey ? `&key=${encodeURIComponent(uploadKey)}` : '';
+                    xhr.open(
+                      'PUT',
+                      `/api/admin/upload/chunk/${encodeURIComponent(uploadId)}?offset=${offset}&partNumber=${currentPart}${keyQs}`,
+                    );
                     xhr.setRequestHeader('Authorization', 'Bearer ' + authToken);
                     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 
@@ -806,13 +814,17 @@
                       const pct = Math.min(99, Math.round((uploadedSoFar / file.size) * 100));
                       fill.style.width = pct + '%';
                       if (statusEl) {
-                        statusEl.textContent = `جارٍ الرفع المجزأ: ${formatBytesMb(uploadedSoFar)} / ${formatBytesMb(file.size)} (${pct}%) · جزء ${chunkIndex}/${totalChunks}`;
+                        statusEl.textContent = `جارٍ الرفع المجزأ: ${formatBytesMb(uploadedSoFar)} / ${formatBytesMb(file.size)} (${pct}%) · جزء ${currentPart}/${totalChunks}`;
                       }
                     };
 
                     xhr.onload = () => {
                       if (xhr.status >= 200 && xhr.status < 300) {
-                        resolve();
+                        try {
+                          resolve(JSON.parse(xhr.responseText || '{}'));
+                        } catch {
+                          resolve({});
+                        }
                       } else {
                         let msg = 'فشل رفع جزء من الفيديو.';
                         try {
@@ -825,13 +837,19 @@
                     xhr.onabort = () => reject(new Error('تم إلغاء الرفع.'));
                     xhr.send(blob);
                   });
+                  if (chunkResp && chunkResp.etag) {
+                    uploadedParts.push({
+                      partNumber: Number(chunkResp.partNumber) || currentPart,
+                      etag: String(chunkResp.etag),
+                    });
+                  }
                   break;
                 } catch (err) {
                   if (cancelled) throw err;
                   attempt += 1;
                   if (attempt >= 3) throw err;
                   if (statusEl) {
-                    statusEl.textContent = `إعادة محاولة الجزء ${chunkIndex} (${attempt}/3)...`;
+                    statusEl.textContent = `إعادة محاولة الجزء ${currentPart} (${attempt}/3)...`;
                   }
                   await new Promise((r) => setTimeout(r, 1200 * attempt));
                 }
@@ -840,8 +858,12 @@
             }
 
             if (statusEl) statusEl.textContent = 'جارٍ تجميع ملف الفيديو على الخادم...';
+            const completeBody = uploadKey
+              ? { key: uploadKey, parts: uploadedParts }
+              : {};
             const done = await api(`/api/admin/upload/complete/${encodeURIComponent(uploadId)}`, {
               method: 'POST',
+              body: completeBody,
             });
             fill.style.width = '100%';
             if (statusEl) statusEl.textContent = `اكتمل رفع الفيديو بنجاح (${formatBytesMb(file.size)}).`;
