@@ -873,9 +873,13 @@
         function showStudio() {
           $('authScreen').classList.add('hidden');
           $('studioScreen').classList.remove('hidden');
-          if (usingEnvPassword) {
+          if (window.__remoCloudMode && !window.__remoKvBound) {
             $('securityNote').textContent =
-              'كلمة المرور مُدارة حالياً عبر متغير البيئة ADMIN_PASSWORD في إعدادات المشروع.';
+              'تعمل الآن على Cloudflare Workers. لحفظ التعديلات بشكل دائم أضف ربط KV مجاني باسم REMO_KV في إعدادات الـ Worker (Settings → Bindings).';
+            $('changePassForm').classList.add('hidden');
+          } else if (usingEnvPassword) {
+            $('securityNote').textContent =
+              'كلمة المرور مُدارة حالياً عبر متغير البيئة السري ADMIN_PASSWORD في إعدادات المشروع.';
             $('changePassForm').classList.add('hidden');
           } else {
             $('changePassForm').classList.remove('hidden');
@@ -906,26 +910,26 @@
         async function loadStatus() {
           try {
             const st = await api('/api/admin/status');
-            if (st.cloudOnly) {
-              $('authHeading').textContent = 'وضع الاستضافة السحابية';
-              $('authDesc').textContent = 'صفحة الإدارة تعمل في وضع المزامنة السحابية عبر Firebase Firestore.';
-              $('authForm').classList.add('hidden');
-              $('cloudOnlyBox').classList.remove('hidden');
-              return;
-            }
+            window.__remoCloudMode = Boolean(st.cloudOnly);
+            window.__remoKvBound = Boolean(st.kvBound);
             needsSetup = Boolean(st.needsSetup);
             usingEnvPassword = Boolean(st.usingEnvPassword);
+            $('cloudOnlyBox')?.classList.add('hidden');
+            $('authForm')?.classList.remove('hidden');
             if (st.authenticated && authToken) {
               await refreshCatalog();
               showStudio();
             } else {
               showAuthScreen();
+              if (st.missingSecret) {
+                $('authDesc').textContent =
+                  'أضف كلمة مرور المالك في Cloudflare أولاً: Settings → Variables and Secrets → متغير سري باسم ADMIN_PASSWORD.';
+              }
             }
           } catch (err) {
             $('authHeading').textContent = 'تعذر الاتصال بالخادم';
             $('authError').textContent = err.message;
             $('authError').classList.remove('hidden');
-            $('cloudOnlyBox').classList.remove('hidden');
           }
         }
 

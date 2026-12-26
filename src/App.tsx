@@ -33,6 +33,7 @@ type VisitorTab = 'home' | 'series' | 'lists' | 'watchlist';
 
 const WATCHLIST_KEY = 'sahar_watchlist_v1';
 const CONTINUE_KEY = 'sahar_continue_v1';
+const CATALOG_CACHE_KEY = 'remo_catalog_cache_v1';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -44,8 +45,14 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(() => {
+    const cached = readJson<CatalogResponse | null>(CATALOG_CACHE_KEY, null);
+    return cached && Array.isArray(cached.series) && cached.series.length > 0 ? cached : null;
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    const cached = readJson<CatalogResponse | null>(CATALOG_CACHE_KEY, null);
+    return !(cached && Array.isArray(cached.series) && cached.series.length > 0);
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<VisitorTab>('home');
   const [selectedGenre, setSelectedGenre] = useState<string>('الكل');
@@ -98,33 +105,55 @@ export default function App() {
   }, [authReady, currentUser]);
 
   const fetchCatalog = useCallback(async () => {
+    const applyCatalog = (data: CatalogResponse) => {
+      setCatalog(data);
+      try {
+        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(data));
+      } catch {}
+    };
+
     try {
       setLoadError(null);
+
+      // 1) Primary: Edge-cached /api/catalog (handles 100k+ visitors with minimal DB load)
+      const apiRes = await fetchJsonSafe<CatalogResponse>('/api/catalog');
+      if (apiRes.ok && apiRes.data && Array.isArray(apiRes.data.series) && apiRes.data.series.length > 0) {
+        applyCatalog(apiRes.data);
+        return;
+      }
+
+      // 2) Secondary: Edge-cached static catalog snapshot
+      const fallbackRes = await fetchJsonSafe<CatalogResponse>('/catalog-fallback.json');
+      if (
+        fallbackRes.ok &&
+        fallbackRes.data &&
+        Array.isArray(fallbackRes.data.series) &&
+        fallbackRes.data.series.length > 0
+      ) {
+        applyCatalog(fallbackRes.data);
+        return;
+      }
+
+      // 3) Tertiary: Direct Firestore read only if edge endpoints are unavailable
       try {
         const cloudCatalog = await loadCatalogFromFirestore();
         if (cloudCatalog && cloudCatalog.series.length > 0) {
-          setCatalog(cloudCatalog);
+          applyCatalog(cloudCatalog);
           return;
         }
       } catch {
-        // Fall back smoothly to API / static JSON snapshot
+        // Ignore if offline
       }
 
-      const apiRes = await fetchJsonSafe<CatalogResponse>('/api/catalog');
-      if (apiRes.ok && apiRes.data && Array.isArray(apiRes.data.series)) {
-        setCatalog(apiRes.data);
-        return;
-      }
-
-      const fallbackRes = await fetchJsonSafe<CatalogResponse>('/catalog-fallback.json');
-      if (fallbackRes.ok && fallbackRes.data && Array.isArray(fallbackRes.data.series)) {
-        setCatalog(fallbackRes.data);
-        return;
-      }
-
-      setLoadError('تعذر تحميل المسلسلات حالياً. يرجى المحاولة بعد قليل.');
+      setCatalog((prev) => {
+        if (!prev) setLoadError('تعذر تحميل المسلسلات حالياً. يرجى المحاولة بعد قليل.');
+        return prev;
+      });
     } catch {
-      setLoadError('تعذر الاتصال بالخادم حالياً.');
+      setCatalog((prev) => {
+        if (!prev) setLoadError('تعذر الاتصال بالخادم حالياً.');
+        return prev;
+      });
     } finally {
       setLoading(false);
     }
