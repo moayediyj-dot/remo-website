@@ -17,6 +17,7 @@ const UPLOADS_DIR = path.resolve(__dirname, 'uploads');
 const UPLOADS_THUMBS_DIR = path.resolve(UPLOADS_DIR, '.thumbs');
 const CATALOG_FILE = path.join(DATA_DIR, 'catalog.json');
 const OWNER_FILE = path.join(DATA_DIR, 'owner.json');
+const FIREBASE_CONFIG_FILE = path.resolve(__dirname, 'firebase-applet-config.json');
 const MAX_UPLOAD_BYTES = 150 * 1024 * 1024; // 150 MB
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -740,7 +741,28 @@ async function startServer() {
 
   app.use(express.json({ limit: '2mb' }));
 
-  // --- PUBLIC CATALOG ROUTES ---
+  // --- PUBLIC CATALOG & CLIENT CONFIG ROUTES ---
+  app.get('/api/public/firebase-config', (_req, res) => {
+    try {
+      if (!fs.existsSync(FIREBASE_CONFIG_FILE)) {
+        res.status(404).json({ error: 'إعدادات قاعدة البيانات غير متوفرة.' });
+        return;
+      }
+      const raw = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_FILE, 'utf8')) as Record<string, unknown>;
+      res.json({
+        projectId: raw.projectId || '',
+        appId: raw.appId || '',
+        apiKey: raw.apiKey || '',
+        authDomain: raw.authDomain || '',
+        firestoreDatabaseId: raw.firestoreDatabaseId || '',
+        storageBucket: raw.storageBucket || '',
+        messagingSenderId: raw.messagingSenderId || '',
+      });
+    } catch {
+      res.status(500).json({ error: 'تعذر قراءة إعدادات قاعدة البيانات.' });
+    }
+  });
+
   app.get('/api/catalog', (_req, res) => {
     const data = loadCatalog();
     res.json({

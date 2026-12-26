@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   Bookmark,
   Check,
@@ -6,6 +7,8 @@ import {
   Home,
   Info,
   ListVideo,
+  LogIn,
+  LogOut,
   Play,
   Search,
   SearchX,
@@ -13,6 +16,15 @@ import {
 } from 'lucide-react';
 import { CatalogResponse, Episode, SeriesItem, WatchProgressItem } from './types/sahar';
 import { formatViews, matchesSearch, safeMediaUrl } from './lib/saharHelpers';
+import { auth, googleProvider } from './lib/firebase';
+import {
+  addUserWatchlist,
+  loadCatalogFromFirestore,
+  loadUserProgress,
+  loadUserWatchlist,
+  removeUserWatchlist,
+  saveUserProgress,
+} from './lib/firestoreData';
 import { SeriesCard } from './components/SeriesCard';
 import { SeriesDetailModal } from './components/SeriesDetailModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
@@ -45,11 +57,58 @@ export default function App() {
   const [activeSeries, setActiveSeries] = useState<SeriesItem | null>(null);
   const [playingPair, setPlayingPair] = useState<{ series: SeriesItem; episode: Episode } | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const continueItemsRef = useRef<WatchProgressItem[]>(continueItems);
+
+  useEffect(() => {
+    continueItemsRef.current = continueItems;
+  }, [continueItems]);
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+    });
+  }, []);
+
+  // Sync personal watchlist & continue-watching from Firestore when signed in
+  useEffect(() => {
+    if (!authReady || !currentUser) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [cloudWatchlist, cloudProgress] = await Promise.all([
+          loadUserWatchlist(currentUser.uid),
+          loadUserProgress(currentUser.uid),
+        ]);
+        if (cancelled) return;
+        setWatchlistIds(cloudWatchlist);
+        setContinueItems(cloudProgress);
+      } catch {
+        // Keep local state if cloud read fails temporarily
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, currentUser]);
 
   const fetchCatalog = useCallback(async () => {
     try {
       setLoadError(null);
+      try {
+        const cloudCatalog = await loadCatalogFromFirestore();
+        if (cloudCatalog && cloudCatalog.series.length > 0) {
+          setCatalog(cloudCatalog);
+          return;
+        }
+      } catch {
+        // Fall back smoothly to Express catalog endpoint
+      }
       const res = await fetch('/api/catalog');
       if (!res.ok) throw new Error('تعذر تحميل المسلسلات حالياً.');
       const data = (await res.json()) as CatalogResponse;
@@ -156,30 +215,80 @@ export default function App() {
       .slice(0, 6);
   }, [continueItems, seriesList]);
 
-  const handleToggleWatchlist = useCallback((seriesId: string) => {
-    setWatchlistIds((prev) =>
-      prev.includes(seriesId) ? prev.filter((id) => id !== seriesId) : [seriesId, ...prev]
-    );
-  }, []);
+  const handleToggleWatchlist = useCallback(
+    (seriesId: string) => {
+      let adding = false;
+      setWatchlistIds((prev) => {
+        if (prev.includes(seriesId)) {
+          adding = false;
+          return prev.filter((id) => id !== seriesId);
+        }
+        adding = true;
+        return [seriesId, ...prev];
+      });
+      if (currentUser) {
+        const req = adding
+          ? addUserWatchlist(currentUser.uid, seriesId)
+          : removeUserWatchlist(currentUser.uid, seriesId);
+        req.catch(() => undefined);
+      }
+    },
+    [currentUser],
+  );
 
   const handleOpenSeries = useCallback((series: SeriesItem) => {
     setActiveSeries(series);
   }, []);
 
-  const handlePlayEpisode = useCallback((series: SeriesItem, episode: Episode) => {
-    setActiveSeries(null);
-    setPlayingPair({ series, episode });
-    setContinueItems((prev) => [
-      { seriesId: series.id, episodeId: episode.id, updatedAt: Date.now() },
-      ...prev.filter((x) => x.seriesId !== series.id),
-    ].slice(0, 10));
+  const handlePlayEpisode = useCallback(
+    (series: SeriesItem, episode: Episode) => {
+      const existsAlready = continueItemsRef.current.some((x) => x.seriesId === series.id);
+      setActiveSeries(null);
+      setPlayingPair({ series, episode });
+      setContinueItems((prev) =>
+        [
+          { seriesId: series.id, episodeId: episode.id, updatedAt: Date.now() },
+          ...prev.filter((x) => x.seriesId !== series.id),
+        ].slice(0, 10),
+      );
 
-    // Increment view counter safely on backend
-    fetch(`/api/series/${encodeURIComponent(series.id)}/view`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ episodeId: episode.id }),
-    }).catch(() => undefined);
+      if (currentUser) {
+        saveUserProgress(currentUser.uid, series.id, episode.id, existsAlready).catch(
+          () => undefined,
+        );
+      }
+
+      // Increment view counter safely on backend
+      fetch(`/api/series/${encodeURIComponent(series.id)}/view`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodeId: episode.id }),
+      }).catch(() => undefined);
+    },
+    [currentUser],
+  );
+
+  const handleSignIn = useCallback(async () => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch {
+      setAuthError('تعذّر تسجيل الدخول. تأكد من السماح بالنوافذ المنبثقة ثم حاول مجدداً.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthError(null);
+    try {
+      await signOut(auth);
+      setWatchlistIds(readJson(WATCHLIST_KEY, []));
+      setContinueItems(readJson(CONTINUE_KEY, []));
+    } catch {
+      setAuthError('تعذّر تسجيل الخروج حالياً.');
+    }
   }, []);
 
   const navItems: { id: VisitorTab; label: string; icon: typeof Home }[] = [
@@ -564,11 +673,44 @@ export default function App() {
           {/* WATCHLIST VIEW */}
           {activeTab === 'watchlist' && (
             <div className="mx-auto max-w-[1440px] space-y-8 px-5 pt-24 lg:px-10 animate-sahar-in">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-white">قائمتي</h1>
-                <p className="mt-1 text-sm text-white/60">
-                  المسلسلات التي حفظتها لتعود إليها في أي وقت.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-white">قائمتي</h1>
+                  <p className="mt-1 text-sm text-white/60">
+                    المسلسلات التي حفظتها لتعود إليها في أي وقت.
+                  </p>
+                </div>
+
+                {authReady && (
+                  <div className="flex flex-col sm:items-end gap-1.5">
+                    {currentUser ? (
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-white/70 truncate max-w-[180px]">
+                          {currentUser.displayName || currentUser.email}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-3.5 text-xs font-medium text-white hover:bg-white/[0.1] transition-colors"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          <span>خروج</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={handleSignIn}
+                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#b56bff]/45 bg-[#7a22e0]/20 px-4 text-xs font-semibold text-white hover:bg-[#7a22e0]/35 disabled:opacity-50 transition-colors"
+                      >
+                        <LogIn className="h-4 w-4 text-[#d6adff]" />
+                        <span>{authBusy ? 'جارٍ الدخول...' : 'حفظ قائمتي بحساب Google'}</span>
+                      </button>
+                    )}
+                    {authError && <p className="text-[11px] text-rose-300">{authError}</p>}
+                  </div>
+                )}
               </div>
               {watchlistSeries.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-white/15 py-20 text-center">

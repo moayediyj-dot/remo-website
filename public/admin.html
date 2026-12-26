@@ -565,6 +565,21 @@
             <div id="passFeedback" class="hidden"></div>
           </form>
         </div>
+        <div class="card" style="max-width: 520px;">
+          <h2 style="font-size: 16px; margin-bottom: 6px;">قاعدة البيانات السحابية (Firestore)</h2>
+          <p class="muted" style="margin-bottom: 16px;">
+            اربط حساب المالك في Google لرفع ومزامنة جميع المسلسلات والحلقات والقوائم إلى قاعدة بيانات Firebase Firestore الدائمة.
+          </p>
+          <div class="stack">
+            <div class="flex-row" style="flex-wrap: wrap;">
+              <button id="fbSignInBtn" type="button" class="btn btn-ghost">دخول Google للمزامنة</button>
+              <button id="fbSyncBtn" type="button" class="btn btn-primary" disabled>مزامنة البيانات إلى السحابة</button>
+              <button id="fbSignOutBtn" type="button" class="btn btn-danger btn-sm hidden">فصل الحساب</button>
+            </div>
+            <div id="fbUserInfo" class="muted hidden"></div>
+            <div id="fbFeedback" class="hidden"></div>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -1463,6 +1478,209 @@
 
         loadStatus();
       })();
+    </script>
+
+    <!-- Cloud Firestore Sync Module (owner-authenticated via Google popup) -->
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        onAuthStateChanged,
+        signInWithPopup,
+        signOut,
+      } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+      import {
+        doc,
+        getDoc,
+        getFirestore,
+        serverTimestamp,
+        setDoc,
+        updateDoc,
+      } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+      const byId = (id) => document.getElementById(id);
+      const showFbMsg = (msg, isErr = false) => {
+        const el = byId('fbFeedback');
+        if (!el) return;
+        el.className = isErr ? 'error-text' : 'ok-text';
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      };
+
+      const validId = (id) =>
+        typeof id === 'string' && id.length >= 1 && id.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id);
+
+      const safeMedia = (raw) => {
+        if (typeof raw !== 'string') return '';
+        const s = raw.trim().slice(0, 600);
+        if (!s) return '';
+        if (s.startsWith('/uploads/') || s.startsWith('/src/assets/') || s.startsWith('/assets/')) return s;
+        try {
+          const u = new URL(s);
+          if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+        } catch {}
+        return '';
+      };
+
+      let fbAuth = null;
+      let fbDb = null;
+      let fbUser = null;
+      const provider = new GoogleAuthProvider();
+
+      const updateUi = () => {
+        const signInBtn = byId('fbSignInBtn');
+        const syncBtn = byId('fbSyncBtn');
+        const signOutBtn = byId('fbSignOutBtn');
+        const info = byId('fbUserInfo');
+        if (!signInBtn || !syncBtn || !signOutBtn || !info) return;
+        if (fbUser) {
+          signInBtn.classList.add('hidden');
+          signOutBtn.classList.remove('hidden');
+          syncBtn.disabled = false;
+          info.textContent = `متصل بحساب: ${fbUser.email || fbUser.uid}`;
+          info.classList.remove('hidden');
+        } else {
+          signInBtn.classList.remove('hidden');
+          signOutBtn.classList.add('hidden');
+          syncBtn.disabled = true;
+          info.classList.add('hidden');
+        }
+      };
+
+      async function initFirebaseSync() {
+        try {
+          const res = await fetch('/api/public/firebase-config');
+          if (!res.ok) return;
+          const cfg = await res.json();
+          if (!cfg.projectId || !cfg.firestoreDatabaseId) return;
+          const app = initializeApp(cfg);
+          fbDb = getFirestore(app, cfg.firestoreDatabaseId);
+          fbAuth = getAuth(app);
+          onAuthStateChanged(fbAuth, (user) => {
+            fbUser = user;
+            updateUi();
+          });
+        } catch {
+          showFbMsg('تعذّر تهيئة الاتصال بقاعدة البيانات السحابية.', true);
+        }
+      }
+
+      byId('fbSignInBtn')?.addEventListener('click', async () => {
+        if (!fbAuth) return;
+        try {
+          await signInWithPopup(fbAuth, provider);
+          showFbMsg('تم ربط حساب المالك بنجاح.');
+        } catch {
+          showFbMsg('تعذّر تسجيل الدخول بـ Google. اسمح بالنوافذ المنبثقة ثم حاول مجدداً.', true);
+        }
+      });
+
+      byId('fbSignOutBtn')?.addEventListener('click', async () => {
+        if (!fbAuth) return;
+        await signOut(fbAuth);
+        showFbMsg('تم فصل حساب Google.');
+      });
+
+      byId('fbSyncBtn')?.addEventListener('click', async () => {
+        if (!fbDb || !fbUser) return;
+        const btn = byId('fbSyncBtn');
+        btn.disabled = true;
+        btn.textContent = 'جارٍ المزامنة...';
+        try {
+          const catRes = await fetch('/api/catalog');
+          if (!catRes.ok) throw new Error('تعذّر قراءة البيانات الحالية.');
+          const data = await catRes.json();
+          let sCount = 0;
+          let eCount = 0;
+          let lCount = 0;
+
+          for (const s of data.series || []) {
+            if (!validId(s.id)) continue;
+            const sRef = doc(fbDb, 'series', s.id);
+            const sSnap = await getDoc(sRef);
+            const statusVal = s.status === 'مكتمل' || s.status === 'قريباً' ? s.status : 'مستمر';
+            const fields = {
+              title: String(s.title || '').trim().slice(0, 120) || 'بدون عنوان',
+              tagline: String(s.tagline || '').trim().slice(0, 220),
+              synopsis: String(s.synopsis || '').trim().slice(0, 1400),
+              genre: String(s.genre || '').trim().slice(0, 60) || 'دراما عربية',
+              year: Number(s.year) >= 1950 && Number(s.year) <= 2100 ? Math.floor(Number(s.year)) : 2026,
+              rating: String(s.rating || '8.5').trim().slice(0, 10) || '8.5',
+              status: statusVal,
+              cast: Array.isArray(s.cast)
+                ? s.cast.map((c) => String(c || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20)
+                : [],
+              posterUrl: safeMedia(s.posterUrl),
+              bannerUrl: safeMedia(s.bannerUrl),
+              featured: Boolean(s.featured),
+              views: Math.max(0, Number(s.views) || 0),
+              updatedAt: serverTimestamp(),
+            };
+            if (sSnap.exists()) {
+              await updateDoc(sRef, fields);
+            } else {
+              await setDoc(sRef, { ...fields, ownerId: fbUser.uid, createdAt: serverTimestamp() });
+            }
+            sCount += 1;
+
+            for (const ep of s.episodes || []) {
+              if (!validId(ep.id)) continue;
+              const epRef = doc(fbDb, 'series', s.id, 'episodes', ep.id);
+              const epSnap = await getDoc(epRef);
+              const kindVal = ep.kind === 'clip' || ep.kind === 'trailer' ? ep.kind : 'episode';
+              const epFields = {
+                number: Math.min(9999, Math.max(1, Number(ep.number) || 1)),
+                title: String(ep.title || '').trim().slice(0, 150) || 'حلقة',
+                description: String(ep.description || '').trim().slice(0, 800),
+                duration: String(ep.duration || '—').trim().slice(0, 24) || '—',
+                videoUrl: safeMedia(ep.videoUrl),
+                thumbnailUrl: safeMedia(ep.thumbnailUrl),
+                kind: kindVal,
+                views: Math.max(0, Number(ep.views) || 0),
+                updatedAt: serverTimestamp(),
+              };
+              if (epSnap.exists()) {
+                await updateDoc(epRef, epFields);
+              } else {
+                await setDoc(epRef, { ...epFields, ownerId: fbUser.uid, createdAt: serverTimestamp() });
+              }
+              eCount += 1;
+            }
+          }
+
+          for (const l of data.lists || []) {
+            if (!validId(l.id)) continue;
+            const lRef = doc(fbDb, 'lists', l.id);
+            const lSnap = await getDoc(lRef);
+            const lFields = {
+              title: String(l.title || '').trim().slice(0, 120) || 'قائمة',
+              subtitle: String(l.subtitle || '').trim().slice(0, 240),
+              seriesIds: Array.isArray(l.seriesIds)
+                ? l.seriesIds.filter((id) => validId(id)).slice(0, 50)
+                : [],
+              order: Math.min(999, Math.max(0, Number(l.order) || 0)),
+              updatedAt: serverTimestamp(),
+            };
+            if (lSnap.exists()) {
+              await updateDoc(lRef, lFields);
+            } else {
+              await setDoc(lRef, { ...lFields, ownerId: fbUser.uid, createdAt: serverTimestamp() });
+            }
+            lCount += 1;
+          }
+
+          showFbMsg(`تمت المزامنة بنجاح: ${sCount} مسلسلات، ${eCount} حلقات/مقاطع، ${lCount} قوائم.`);
+        } catch (err) {
+          showFbMsg('تعذّرت المزامنة. تأكد أنك مسجل بحساب المالك المعتمد.', true);
+          console.error(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'مزامنة البيانات إلى السحابة';
+        }
+      });
+
+      initFirebaseSync();
     </script>
   </body>
 </html>

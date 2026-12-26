@@ -1,0 +1,243 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mistarfurt@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSafeUrl(url) {
+      return url is string && url.size() <= 600 && (
+        url == '' ||
+        url.matches('^https?://.+') ||
+        url.matches('^/uploads/.+') ||
+        url.matches('^/src/assets/.+') ||
+        url.matches('^/assets/.+')
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSeries(data) {
+      return data.keys().hasAll(['title', 'genre', 'year', 'rating', 'status', 'featured', 'views', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'tagline', 'synopsis', 'genre', 'year', 'rating', 'status', 'cast', 'posterUrl', 'bannerUrl', 'featured', 'views', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidOptionalString(data, 'tagline', 220)
+        && isValidOptionalString(data, 'synopsis', 1400)
+        && data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 60
+        && data.year is number && data.year >= 1950 && data.year <= 2100
+        && data.rating is string && data.rating.size() >= 1 && data.rating.size() <= 10
+        && data.status in ['مستمر', 'مكتمل', 'قريباً']
+        && (!('cast' in data) || (data.cast is list && data.cast.size() <= 20 && (data.cast.size() == 0 || (data.cast[0] is string && data.cast[0].size() <= 80))))
+        && (!('posterUrl' in data) || isValidSafeUrl(data.posterUrl))
+        && (!('bannerUrl' in data) || isValidSafeUrl(data.bannerUrl))
+        && data.featured is bool
+        && data.views is number && data.views >= 0
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEpisode(data) {
+      return data.keys().hasAll(['number', 'title', 'duration', 'kind', 'views', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['number', 'title', 'description', 'duration', 'videoUrl', 'thumbnailUrl', 'kind', 'views', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.number is number && data.number >= 1 && data.number <= 9999
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && isValidOptionalString(data, 'description', 800)
+        && data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 24
+        && (!('videoUrl' in data) || isValidSafeUrl(data.videoUrl))
+        && (!('thumbnailUrl' in data) || isValidSafeUrl(data.thumbnailUrl))
+        && data.kind in ['episode', 'clip', 'trailer']
+        && data.views is number && data.views >= 0
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCuratedList(data) {
+      return data.keys().hasAll(['title', 'seriesIds', 'order', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'seriesIds', 'order', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidOptionalString(data, 'subtitle', 240)
+        && data.seriesIds is list && data.seriesIds.size() <= 50
+        && (data.seriesIds.size() == 0 || (data.seriesIds[0] is string && data.seriesIds[0].size() <= 128))
+        && data.order is number && data.order >= 0 && data.order <= 999
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchlistEntry(data, userId, seriesId) {
+      return data.keys().hasAll(['userId', 'seriesId', 'addedAt'])
+        && data.keys().hasOnly(['userId', 'seriesId', 'addedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.seriesId is string && data.seriesId == seriesId && isValidId(data.seriesId)
+        && data.addedAt is timestamp;
+    }
+
+    function isValidWatchProgress(data, userId, seriesId) {
+      return data.keys().hasAll(['userId', 'seriesId', 'episodeId', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'seriesId', 'episodeId', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.seriesId is string && data.seriesId == seriesId && isValidId(data.seriesId)
+        && data.episodeId is string && isValidId(data.episodeId)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Admin Markers (read-only from clients) ---
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // --- Public Series Catalog (zero PII; admin-only writes) ---
+    match /series/{seriesId} {
+      allow get: if isValidId(seriesId);
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidId(seriesId)
+        && isValidSeries(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(seriesId)
+        && isValidSeries(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'tagline', 'synopsis', 'genre', 'year', 'rating', 'status',
+          'cast', 'posterUrl', 'bannerUrl', 'featured', 'views', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(seriesId);
+
+      // Episodes subcollection (Master Gate checks parent series exists)
+      match /episodes/{episodeId} {
+        allow get: if isValidId(seriesId) && isValidId(episodeId);
+        allow list: if isValidId(seriesId);
+
+        allow create: if isAdmin()
+          && isValidId(seriesId)
+          && isValidId(episodeId)
+          && isValidEpisode(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/series/$(seriesId));
+
+        allow update: if isAdmin()
+          && isValidId(seriesId)
+          && isValidId(episodeId)
+          && isValidEpisode(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'number', 'title', 'description', 'duration', 'videoUrl',
+            'thumbnailUrl', 'kind', 'views', 'updatedAt'
+          ]);
+
+        allow delete: if isAdmin() && isValidId(seriesId) && isValidId(episodeId);
+      }
+    }
+
+    // --- Curated Homepage Lists (zero PII; admin-only writes) ---
+    match /lists/{listId} {
+      allow get: if isValidId(listId);
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidId(listId)
+        && isValidCuratedList(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(listId)
+        && isValidCuratedList(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'seriesIds', 'order', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(listId);
+    }
+
+    // --- Private Viewer Data (strictly owner-scoped; verified users on writes) ---
+    match /users/{userId}/watchlist/{seriesId} {
+      allow get: if isOwner(userId) && isValidId(seriesId);
+      allow list: if isOwner(userId);
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(seriesId)
+        && isValidWatchlistEntry(incoming(), userId, seriesId)
+        && incoming().addedAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedOwner(userId) && isValidId(seriesId);
+    }
+
+    match /users/{userId}/progress/{seriesId} {
+      allow get: if isOwner(userId) && isValidId(seriesId);
+      allow list: if isOwner(userId);
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(seriesId)
+        && isValidWatchProgress(incoming(), userId, seriesId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(seriesId)
+        && isValidWatchProgress(incoming(), userId, seriesId)
+        && incoming().userId == existing().userId
+        && incoming().seriesId == existing().seriesId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['episodeId', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(seriesId);
+    }
+  }
+}

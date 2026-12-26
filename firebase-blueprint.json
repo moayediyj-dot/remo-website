@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "Series": {
+      "title": "Series",
+      "description": "Arabic TV series metadata shown on the public Remo catalog.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 220 },
+        "synopsis": { "type": "string", "maxLength": 1400 },
+        "genre": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "year": { "type": "integer" },
+        "rating": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "status": { "type": "string", "enum": ["مستمر", "مكتمل", "قريباً"] },
+        "cast": { "type": "array", "description": "Up to 20 cast member names." },
+        "posterUrl": { "type": "string", "maxLength": 600 },
+        "bannerUrl": { "type": "string", "maxLength": 600 },
+        "featured": { "type": "boolean" },
+        "views": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "genre", "year", "rating", "status", "featured", "views", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "An ordered episode, clip, or trailer belonging to a series.",
+      "type": "object",
+      "properties": {
+        "number": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 800 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "videoUrl": { "type": "string", "maxLength": 600 },
+        "thumbnailUrl": { "type": "string", "maxLength": 600 },
+        "kind": { "type": "string", "enum": ["episode", "clip", "trailer"] },
+        "views": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["number", "title", "duration", "kind", "views", "ownerId", "createdAt", "updatedAt"]
+    },
+    "CuratedList": {
+      "title": "CuratedList",
+      "description": "Ordered homepage list of series curated by the owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "seriesIds": { "type": "array", "description": "Up to 50 series IDs." },
+        "order": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "seriesIds", "order", "ownerId", "createdAt", "updatedAt"]
+    },
+    "WatchlistEntry": {
+      "title": "WatchlistEntry",
+      "description": "A user's saved series bookmark.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "addedAt"]
+    },
+    "WatchProgress": {
+      "title": "WatchProgress",
+      "description": "A user's last watched episode per series.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "episodeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "seriesId", "episodeId", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-managed admin allowlist document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" }
+      },
+      "required": ["active"]
+    }
+  },
+  "firestore": {
+    "/series/{seriesId}": {
+      "schema": { "$ref": "#/entities/Series" },
+      "description": "Public catalog of series; writable only by verified admin."
+    },
+    "/series/{seriesId}/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/Episode" },
+      "description": "Episodes/clips/trailers subcollection per series; writable only by verified admin."
+    },
+    "/lists/{listId}": {
+      "schema": { "$ref": "#/entities/CuratedList" },
+      "description": "Public homepage curated lists; writable only by verified admin."
+    },
+    "/users/{userId}/watchlist/{seriesId}": {
+      "schema": { "$ref": "#/entities/WatchlistEntry" },
+      "description": "Private owner-scoped saved watchlist entries."
+    },
+    "/users/{userId}/progress/{seriesId}": {
+      "schema": { "$ref": "#/entities/WatchProgress" },
+      "description": "Private owner-scoped continue-watching pointers."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role markers; read by self/admin, writes blocked from clients."
+    }
+  }
+}
