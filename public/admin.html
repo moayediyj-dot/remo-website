@@ -322,6 +322,14 @@
           </button>
           <div id="authError" class="error-text hidden"></div>
         </form>
+        <div id="cloudOnlyBox" class="stack hidden" style="margin-top: 22px;">
+          <p class="muted">
+            الموقع يعمل حالياً على الاستضافة السحابية (Cloudflare Workers). لرفع الفيديوهات الطويلة استخدم استوديو الخادم، أو افتح مزامنة قاعدة البيانات السحابية (Firestore) مباشرة من هنا.
+          </p>
+          <button id="openCloudSyncBtn" type="button" class="btn btn-primary" style="width: 100%; padding: 12px;">
+            فتح مزامنة قاعدة البيانات السحابية
+          </button>
+        </div>
       </div>
     </div>
 
@@ -545,7 +553,7 @@
 
       <!-- Tab: Security -->
       <section id="tab-security" class="stack hidden">
-        <div class="card" style="max-width: 520px;">
+        <div id="changePassCard" class="card" style="max-width: 520px;">
           <h2 style="font-size: 16px; margin-bottom: 6px;">تغيير كلمة مرور المالك</h2>
           <p id="securityNote" class="muted" style="margin-bottom: 16px;">
             جلسة الدخول تبقى في ذاكرة الصفحة فقط ولا تُحفظ في المتصفح لزيادة الأمان.
@@ -617,7 +625,7 @@
         function safeUrl(raw) {
           if (!raw) return '';
           const s = String(raw).trim();
-          if (s.startsWith('/uploads/') || s.startsWith('/src/assets/')) return s;
+          if (s.startsWith('/uploads/') || s.startsWith('/src/assets/') || s.startsWith('/assets/')) return s;
           try {
             const u = new URL(s);
             if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
@@ -635,6 +643,24 @@
           toastTimer = setTimeout(() => node.classList.add('hidden'), 3200);
         }
 
+        async function parseJsonSafe(res) {
+          const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+          const text = await res.text();
+          const trimmed = text.trim();
+          if (
+            trimmed.startsWith('<') ||
+            (contentType && !contentType.includes('application/json') && !contentType.includes('+json'))
+          ) {
+            return { isHtml: true, data: {} };
+          }
+          if (!trimmed) return { isHtml: false, data: {} };
+          try {
+            return { isHtml: false, data: JSON.parse(trimmed) };
+          } catch {
+            return { isHtml: true, data: {} };
+          }
+        }
+
         async function api(url, opts = {}) {
           const headers = { ...(opts.headers || {}) };
           if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
@@ -643,7 +669,11 @@
             opts.body = JSON.stringify(opts.body);
           }
           const res = await fetch(url, { ...opts, headers });
-          const data = await res.json().catch(() => ({}));
+          const parsed = await parseJsonSafe(res);
+          if (parsed.isHtml) {
+            throw new Error('الاستضافة الحالية لا تدعم خادم الرفع المباشر. استخدم قسم المزامنة السحابية.');
+          }
+          const data = parsed.data || {};
           if (!res.ok) {
             if (res.status === 401 && url !== '/api/admin/login' && url !== '/api/admin/setup') {
               authToken = null;
@@ -853,9 +883,36 @@
           renderAll();
         }
 
+        function openCloudOnlyPanel() {
+          $('authScreen').classList.add('hidden');
+          $('studioScreen').classList.remove('hidden');
+          $('kpiGrid').classList.add('hidden');
+          $('logoutBtn').classList.add('hidden');
+          document.querySelectorAll('.tab').forEach((t) => {
+            if (t.dataset.tab === 'security') {
+              t.classList.add('active');
+            } else {
+              t.classList.add('hidden');
+            }
+          });
+          ['series', 'episodes', 'lists'].forEach((id) => $('tab-' + id)?.classList.add('hidden'));
+          $('tab-security').classList.remove('hidden');
+          const passCard = $('changePassCard');
+          if (passCard) passCard.classList.add('hidden');
+        }
+
+        $('openCloudSyncBtn')?.addEventListener('click', openCloudOnlyPanel);
+
         async function loadStatus() {
           try {
             const st = await api('/api/admin/status');
+            if (st.cloudOnly) {
+              $('authHeading').textContent = 'وضع الاستضافة السحابية';
+              $('authDesc').textContent = 'صفحة الإدارة تعمل في وضع المزامنة السحابية عبر Firebase Firestore.';
+              $('authForm').classList.add('hidden');
+              $('cloudOnlyBox').classList.remove('hidden');
+              return;
+            }
             needsSetup = Boolean(st.needsSetup);
             usingEnvPassword = Boolean(st.usingEnvPassword);
             if (st.authenticated && authToken) {
@@ -868,6 +925,7 @@
             $('authHeading').textContent = 'تعذر الاتصال بالخادم';
             $('authError').textContent = err.message;
             $('authError').classList.remove('hidden');
+            $('cloudOnlyBox').classList.remove('hidden');
           }
         }
 
@@ -1548,12 +1606,33 @@
         }
       };
 
+      async function fetchFirstJson(urls) {
+        for (const u of urls) {
+          try {
+            const res = await fetch(u);
+            if (!res.ok) continue;
+            const ct = String(res.headers.get('content-type') || '').toLowerCase();
+            const text = await res.text();
+            const trimmed = text.trim();
+            if (
+              !trimmed ||
+              trimmed.startsWith('<') ||
+              (ct && !ct.includes('application/json') && !ct.includes('+json'))
+            ) {
+              continue;
+            }
+            return JSON.parse(trimmed);
+          } catch {
+            continue;
+          }
+        }
+        return null;
+      }
+
       async function initFirebaseSync() {
         try {
-          const res = await fetch('/api/public/firebase-config');
-          if (!res.ok) return;
-          const cfg = await res.json();
-          if (!cfg.projectId || !cfg.firestoreDatabaseId) return;
+          const cfg = await fetchFirstJson(['/api/public/firebase-config', '/firebase-config.json']);
+          if (!cfg || !cfg.projectId || !cfg.firestoreDatabaseId) return;
           const app = initializeApp(cfg);
           fbDb = getFirestore(app, cfg.firestoreDatabaseId);
           fbAuth = getAuth(app);
@@ -1588,9 +1667,8 @@
         btn.disabled = true;
         btn.textContent = 'جارٍ المزامنة...';
         try {
-          const catRes = await fetch('/api/catalog');
-          if (!catRes.ok) throw new Error('تعذّر قراءة البيانات الحالية.');
-          const data = await catRes.json();
+          const data = await fetchFirstJson(['/api/catalog', '/catalog-fallback.json']);
+          if (!data || !Array.isArray(data.series)) throw new Error('تعذّر قراءة البيانات الحالية.');
           let sCount = 0;
           let eCount = 0;
           let lCount = 0;

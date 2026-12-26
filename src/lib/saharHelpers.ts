@@ -28,7 +28,11 @@ export function safeMediaUrl(raw?: string): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/src/assets/')) {
+  if (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('/src/assets/') ||
+    trimmed.startsWith('/assets/')
+  ) {
     return trimmed;
   }
   try {
@@ -52,12 +56,18 @@ export function getYouTubeEmbedUrl(raw?: string): string | null {
     let videoId = '';
     if (host === 'youtu.be') {
       videoId = u.pathname.replace('/', '').split('/')[0];
-    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+    } else if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
       if (u.pathname.startsWith('/watch')) {
         videoId = u.searchParams.get('v') || '';
       } else if (u.pathname.startsWith('/embed/')) {
         videoId = u.pathname.split('/')[2] || '';
       } else if (u.pathname.startsWith('/shorts/')) {
+        videoId = u.pathname.split('/')[2] || '';
+      } else if (u.pathname.startsWith('/live/')) {
         videoId = u.pathname.split('/')[2] || '';
       }
     }
@@ -101,3 +111,54 @@ export function padEpisodeNumber(n: number): string {
   return String(num).padStart(2, '0');
 }
 
+export interface SafeJsonResult<T> {
+  ok: boolean;
+  status: number;
+  data: T | null;
+  error?: string;
+}
+
+export async function fetchJsonSafe<T>(
+  url: string,
+  init?: RequestInit,
+): Promise<SafeJsonResult<T>> {
+  try {
+    const res = await fetch(url, init);
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const text = await res.text();
+    const trimmed = text.trim();
+    const looksLikeHtml = trimmed.startsWith('<');
+    if (looksLikeHtml || (contentType && !contentType.includes('application/json') && !contentType.includes('+json'))) {
+      return {
+        ok: false,
+        status: res.status,
+        data: null,
+        error: 'الخادم أعاد صفحة HTML بدلاً من بيانات JSON.',
+      };
+    }
+    if (!trimmed) {
+      return {
+        ok: res.ok,
+        status: res.status,
+        data: null,
+        error: res.ok ? undefined : 'استجابة فارغة من الخادم.',
+      };
+    }
+    const parsed = JSON.parse(trimmed) as T;
+    if (!res.ok) {
+      const errMsg =
+        parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+          ? (parsed as { error: string }).error
+          : 'تعذر تحميل البيانات حالياً.';
+      return { ok: false, status: res.status, data: parsed, error: errMsg };
+    }
+    return { ok: true, status: res.status, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: 'تعذر الاتصال بالخادم أو قراءة البيانات.',
+    };
+  }
+}

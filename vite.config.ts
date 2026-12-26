@@ -25,6 +25,34 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          if (fs.existsSync(distDir)) {
+            // Read-only copy of catalog.json for static/Cloudflare Workers JSON fallback
+            const catalogSrc = path.resolve(__dirname, 'data/catalog.json');
+            const catalogDest = path.resolve(distDir, 'catalog-fallback.json');
+            if (fs.existsSync(catalogSrc)) {
+              fs.copyFileSync(catalogSrc, catalogDest);
+            }
+            // Emit ONLY public Firebase web config fields (never copy data/owner.json or secrets)
+            const fbSrc = path.resolve(__dirname, 'firebase-applet-config.json');
+            const fbDest = path.resolve(distDir, 'firebase-config.json');
+            if (fs.existsSync(fbSrc)) {
+              try {
+                const raw = JSON.parse(fs.readFileSync(fbSrc, 'utf8')) as Record<string, unknown>;
+                const publicCfg = {
+                  projectId: String(raw.projectId || ''),
+                  appId: String(raw.appId || ''),
+                  apiKey: String(raw.apiKey || ''),
+                  authDomain: String(raw.authDomain || ''),
+                  firestoreDatabaseId: String(raw.firestoreDatabaseId || ''),
+                  storageBucket: String(raw.storageBucket || ''),
+                  messagingSenderId: String(raw.messagingSenderId || ''),
+                };
+                fs.writeFileSync(fbDest, JSON.stringify(publicCfg, null, 2), 'utf8');
+              } catch {
+                // Skip emitting if config JSON cannot be parsed
+              }
+            }
+          }
         },
       },
     ],

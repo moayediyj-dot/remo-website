@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { CatalogResponse, Episode, SeriesItem, WatchProgressItem } from './types/sahar';
-import { formatViews, matchesSearch, safeMediaUrl } from './lib/saharHelpers';
+import { fetchJsonSafe, formatViews, matchesSearch, safeMediaUrl } from './lib/saharHelpers';
 import { auth, googleProvider } from './lib/firebase';
 import {
   addUserWatchlist,
@@ -107,14 +107,24 @@ export default function App() {
           return;
         }
       } catch {
-        // Fall back smoothly to Express catalog endpoint
+        // Fall back smoothly to API / static JSON snapshot
       }
-      const res = await fetch('/api/catalog');
-      if (!res.ok) throw new Error('تعذر تحميل المسلسلات حالياً.');
-      const data = (await res.json()) as CatalogResponse;
-      setCatalog(data);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'تعذر الاتصال بالخادم.');
+
+      const apiRes = await fetchJsonSafe<CatalogResponse>('/api/catalog');
+      if (apiRes.ok && apiRes.data && Array.isArray(apiRes.data.series)) {
+        setCatalog(apiRes.data);
+        return;
+      }
+
+      const fallbackRes = await fetchJsonSafe<CatalogResponse>('/catalog-fallback.json');
+      if (fallbackRes.ok && fallbackRes.data && Array.isArray(fallbackRes.data.series)) {
+        setCatalog(fallbackRes.data);
+        return;
+      }
+
+      setLoadError('تعذر تحميل المسلسلات حالياً. يرجى المحاولة بعد قليل.');
+    } catch {
+      setLoadError('تعذر الاتصال بالخادم حالياً.');
     } finally {
       setLoading(false);
     }

@@ -435,7 +435,11 @@ function isSafeUrlInput(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/src/assets/')) {
+  if (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('/src/assets/') ||
+    trimmed.startsWith('/assets/')
+  ) {
     return trimmed;
   }
   try {
@@ -740,6 +744,24 @@ async function startServer() {
   );
 
   app.use(express.json({ limit: '2mb' }));
+
+  // Ensure JSON parse / payload errors on /api/* ALWAYS return JSON (never HTML)
+  app.use((err: Error & { status?: number; type?: string }, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api/')) {
+      if (err && (err.type === 'entity.parse.failed' || err instanceof SyntaxError)) {
+        res.status(400).json({ error: 'صيغة البيانات المرسلة (JSON) غير صالحة.' });
+        return;
+      }
+      if (err && err.type === 'entity.too.large') {
+        res.status(413).json({ error: 'حجم البيانات المرسلة يتجاوز الحد المسموح.' });
+        return;
+      }
+      const status = err?.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+      res.status(status).json({ error: 'حدث خطأ في معالجة الطلب على الخادم.' });
+      return;
+    }
+    next(err);
+  });
 
   // --- PUBLIC CATALOG & CLIENT CONFIG ROUTES ---
   app.get('/api/public/firebase-config', (_req, res) => {
@@ -1349,6 +1371,11 @@ async function startServer() {
       });
     saveCatalog(data);
     res.json({ ok: true });
+  });
+
+  // Guarantee NO unknown /api/* route ever falls through to HTML / SPA fallback
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'المسار المطلوب غير موجود.' });
   });
 
   // Dedicated standalone Admin HTML page (not linked from visitor site)

@@ -1,0 +1,365 @@
+{
+  "series": [
+    {
+      "id": "s-1798281627039-152028",
+      "title": "سلسلة باور حرب الجزر 🏝️",
+      "tagline": "تحديات البقاء والمنافسة الشرسة بين الفرق على الجزر.",
+      "synopsis": "سلسلة باور حرب الجزر تجمع أبرز نجوم باور في تحديات ومواجهات حماسية ومشوّقة.",
+      "genre": "تحديات ومغامرة",
+      "year": 2026,
+      "rating": "9.5",
+      "status": "مستمر",
+      "cast": ["POWR"],
+      "posterUrl": "/assets/powr-island-poster.webp",
+      "bannerUrl": "/assets/powr-island-poster.webp",
+      "featured": true,
+      "views": 0,
+      "createdAt": 1798281627039,
+      "episodes": [
+        {
+          "id": "ep-1798282882196-7b58f517",
+          "number": 1,
+          "title": "الحلقة 1",
+          "description": "الحلقة الأولى من سلسلة باور حرب الجزر.",
+          "duration": "49:59",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798282882196
+        },
+        {
+          "id": "ep-1798283657053-2b437364",
+          "number": 2,
+          "title": "الحلقة 2",
+          "description": "الحلقة الثانية من سلسلة باور حرب الجزر.",
+          "duration": "65:17",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798283657053
+        },
+        {
+          "id": "ep-powr-03",
+          "number": 3,
+          "title": "الحلقة 3",
+          "description": "الحلقة الثالثة من سلسلة باور حرب الجزر.",
+          "duration": "—",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798283658000
+        },
+        {
+          "id": "ep-powr-04",
+          "number": 4,
+          "title": "الحلقة 4",
+          "description": "الحلقة الرابعة من سلسلة باور حرب الجزر.",
+          "duration": "—",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798283659000
+        },
+        {
+          "id": "ep-powr-05",
+          "number": 5,
+          "title": "الحلقة 5",
+          "description": "الحلقة الخامسة من سلسلة باور حرب الجزر.",
+          "duration": "—",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798283660000
+        },
+        {
+          "id": "ep-powr-06",
+          "number": 6,
+          "title": "الحلقة 6",
+          "description": "الحلقة السادسة من سلسلة باور حرب الجزر.",
+          "duration": "—",
+          "videoUrl": "",
+          "thumbnailUrl": "/assets/powr-island-poster.webp",
+          "kind": "episode",
+          "views": 0,
+          "createdAt": 1798283661000
+        }
+      ]
+    },
+    {
+      "id": "s-layali-alward",
+      "title": "ظلال العاصمة",
+      "tagline": "حين تنكشف الأسرار خلف الزجاج الأسود، لا يبقى للولاء ثمن.",
+      "synopsis": "في قلب مدينة لا تنام، يجد رجل أعمال نافذ نفسه محاصراً بين إرث عائلته المليء بالغموض وصفقة كبرى قد تقلب موازين القوة في المنطقة. دراما تشويقية فاخرة تتصاعد أحداثها مع كل حلقة.",
+      "genre": "تشويق ودراما",
+      "year": 2026,
+      "rating": "9.1",
+      "status": "مستمر",
+      "cast": [
+        "خالد السالم",
+        "ندى المنصور",
+        "طارق العتيبي",
+        "ريم الحسن"
+      ],
+      "posterUrl": "/src/assets/images/series_palace_drama_1798280560616.jpg",
+      "bannerUrl": "/src/assets/images/series_hero_amethyst_1798280559684.jpg",
+      "featured": false,
+      "views": 184200,
+      "createdAt": 1797787520601,
+      "episodes": [
+        {
+          "id": "ep-101",
+          "number": 1,
+          "title": "الليلة التي تغيّر فيها كل شيء",
+          "description": "تبدأ القصة باجتماع سري في الطابق الأخير ينتهي بانقطاع مفاجئ للاتصال ورسالة مجهولة.",
+          "duration": "46 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_hero_amethyst_1798280559684.jpg",
+          "kind": "episode",
+          "views": 74200,
+          "createdAt": 1797787520601
+        },
+        {
+          "id": "ep-102",
+          "number": 2,
+          "title": "الملف البنفسجي",
+          "description": "يصل طرد غير متوقع إلى مكتب خالد يكشف تورط أقرب حلفائه في حادثة قديمة.",
+          "duration": "42 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_palace_drama_1798280560616.jpg",
+          "kind": "episode",
+          "views": 61800,
+          "createdAt": 1797960320601
+        },
+        {
+          "id": "ep-103",
+          "number": 3,
+          "title": "إعلان الحلقة الثالثة",
+          "description": "مقطع تشويقي سريع لأهم مواجهات الحلقة القادمة.",
+          "duration": "01:45",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_hero_amethyst_1798280559684.jpg",
+          "kind": "trailer",
+          "views": 48200,
+          "createdAt": 1798133120601
+        }
+      ]
+    },
+    {
+      "id": "s-harim-aldubab",
+      "title": "خلف الضباب",
+      "tagline": "في أزقة المدينة القديمة، كل ظل يحمل شهادة لم تُروَ.",
+      "synopsis": "محقق هادئ يعود من إجازة طويلة للتحقيق في سلسلة ألغاز مرتبطة بقضايا أُغلقت قبل عشر سنوات. رحلة نفسية بوليسية مشبعة بالأجواء الليلية والمنعطفات المفاجئة.",
+      "genre": "جريمة وغموض",
+      "year": 2026,
+      "rating": "8.9",
+      "status": "مستمر",
+      "cast": [
+        "كريم عبد الله",
+        "سلمى فهمي",
+        "زياد الشمري"
+      ],
+      "posterUrl": "/src/assets/images/series_noir_detective_1798280560051.jpg",
+      "bannerUrl": "/src/assets/images/series_noir_detective_1798280560051.jpg",
+      "featured": false,
+      "views": 132500,
+      "createdAt": 1797441920601,
+      "episodes": [
+        {
+          "id": "ep-201",
+          "number": 1,
+          "title": "الشاهد الصامت",
+          "description": "يُعثر على رسالة مختومة داخل مبنى مهجور تفتح باب التحقيق من جديد.",
+          "duration": "49 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_noir_detective_1798280560051.jpg",
+          "kind": "episode",
+          "views": 68100,
+          "createdAt": 1797528320601
+        },
+        {
+          "id": "ep-202",
+          "number": 2,
+          "title": "ممر الحجر",
+          "description": "مطاردة ليلية تكشف عن شخصية غامضة كانت تراقب مسرح الجريمة.",
+          "duration": "44 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_noir_detective_1798280560051.jpg",
+          "kind": "episode",
+          "views": 64400,
+          "createdAt": 1797873920601
+        }
+      ]
+    },
+    {
+      "id": "s-qalaat-alrijal",
+      "title": "حراس القلعة",
+      "tagline": "ملحمة صحراوية عن العهد والوفاء حين تشتد الرياح.",
+      "synopsis": "في زمن تتشابك فيه التحالفات بين القلاع الصحراوية وطرق القوافل، يتولى شاب شجاع مهمة حماية سر قديم يجمع بين الشرف والبقاء. إنتاج تاريخي ضخم وتصوير سينمائي واسع.",
+      "genre": "تاريخي وملحمي",
+      "year": 2025,
+      "rating": "9.3",
+      "status": "مكتمل",
+      "cast": [
+        "فهد الدوسري",
+        "غادة النجار",
+        "مهند قاسم"
+      ],
+      "posterUrl": "/src/assets/images/series_desert_epic_1798280560912.jpg",
+      "bannerUrl": "/src/assets/images/series_desert_epic_1798280560912.jpg",
+      "featured": false,
+      "views": 218900,
+      "createdAt": 1797096320601,
+      "episodes": [
+        {
+          "id": "ep-301",
+          "number": 1,
+          "title": "راية الفجر",
+          "description": "تصل القافلة الأخيرة إلى أسوار القلعة محملة بخبر يقلب هدوء المدينة.",
+          "duration": "52 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_desert_epic_1798280560912.jpg",
+          "kind": "episode",
+          "views": 112000,
+          "createdAt": 1797182720601
+        },
+        {
+          "id": "ep-302",
+          "number": 2,
+          "title": "عهد الجبال",
+          "description": "اختبار صعب أمام مجلس الحكماء يضع الصداقات القديمة على المحك.",
+          "duration": "48 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_desert_epic_1798280560912.jpg",
+          "kind": "episode",
+          "views": 106900,
+          "createdAt": 1797355520601
+        }
+      ]
+    },
+    {
+      "id": "s-matar-alyasmin",
+      "title": "شارع المطر",
+      "tagline": "قصة دافئة عن اللقاءات التي تأتي في اللحظة غير المتوقعة.",
+      "synopsis": "في حي عريق بقلب وسط البلد، يلتقي عازف هادئ ومعمارية طموحة تحت مصابيح الشارع المبلل بالمطر. دراما رومانسية اجتماعية مفعمة بالموسيقى والحنين.",
+      "genre": "رومانسي واجتماعي",
+      "year": 2025,
+      "rating": "8.6",
+      "status": "مكتمل",
+      "cast": [
+        "يوسف الشافعي",
+        "مريم عادل",
+        "نادر حسن"
+      ],
+      "posterUrl": "/src/assets/images/series_cairo_night_1798280559761.jpg",
+      "bannerUrl": "/src/assets/images/series_cairo_night_1798280559761.jpg",
+      "featured": false,
+      "views": 96400,
+      "createdAt": 1796750720601,
+      "episodes": [
+        {
+          "id": "ep-401",
+          "number": 1,
+          "title": "تحت المظلة",
+          "description": "لقاء عابر في ليلة ماطرة يبدأ بسوء تفاهم لطيف ويتحول إلى صداقة عميقة.",
+          "duration": "39 د",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_cairo_night_1798280559761.jpg",
+          "kind": "episode",
+          "views": 54000,
+          "createdAt": 1796837120601
+        },
+        {
+          "id": "ep-402",
+          "number": 2,
+          "title": "إيقاع المساء",
+          "description": "مقطع مميز من أجمل مشاهد الحلقة الثانية في الشرفة القديمة.",
+          "duration": "03:12",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_cairo_night_1798280559761.jpg",
+          "kind": "clip",
+          "views": 42400,
+          "createdAt": 1797009920601
+        }
+      ]
+    },
+    {
+      "id": "s-saqf-almadina",
+      "title": "أصدقاء السطح",
+      "tagline": "مواقف يومية خفيفة وأحلام كبيرة تحت سماء المساء.",
+      "synopsis": "خمسة أصدقاء يجتمعون كل مساء على سطح مقهى مطل على المدينة لتخطيط مشاريعهم ومواجهة مفارقات الحياة والعمل بروح ساخرة وقريبة من القلب.",
+      "genre": "كوميديا لايت",
+      "year": 2026,
+      "rating": "8.4",
+      "status": "قريباً",
+      "cast": [
+        "سعود الحربي",
+        "لينا الزهراني",
+        "بدر المطيري",
+        "دانا خالد"
+      ],
+      "posterUrl": "/src/assets/images/series_comedy_rooftop_1798280561067.jpg",
+      "bannerUrl": "/src/assets/images/series_comedy_rooftop_1798280561067.jpg",
+      "featured": false,
+      "views": 81700,
+      "createdAt": 1798046720601,
+      "episodes": [
+        {
+          "id": "ep-501",
+          "number": 1,
+          "title": "الإعلان الرسمي للموسم الأول",
+          "description": "نظرة أولى على أجواء المسلسل الكوميدي الجديد القادم قريباً.",
+          "duration": "02:05",
+          "videoUrl": "",
+          "thumbnailUrl": "/src/assets/images/series_comedy_rooftop_1798280561067.jpg",
+          "kind": "trailer",
+          "views": 81700,
+          "createdAt": 1798046720601
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "id": "list-trending",
+      "title": "الأكثر مشاهدة هذا الأسبوع",
+      "subtitle": "الأعمال العربية التي يتصدر حديثها الجمهور حالياً.",
+      "seriesIds": [
+        "s-1798281627039-152028",
+        "s-layali-alward",
+        "s-qalaat-alrijal",
+        "s-harim-aldubab",
+        "s-matar-alyasmin",
+        "s-saqf-almadina"
+      ],
+      "order": 1
+    },
+    {
+      "id": "list-suspense",
+      "title": "تشويق وإنتاجات ليلية",
+      "subtitle": "دراما عميقة وألغاز متصاعدة لأمسيات هادئة.",
+      "seriesIds": [
+        "s-harim-aldubab",
+        "s-layali-alward",
+        "s-qalaat-alrijal"
+      ],
+      "order": 2
+    },
+    {
+      "id": "list-light",
+      "title": "رومانسية وكوميديا خفيفة",
+      "subtitle": "حكايات دافئة ولمسات لطيفة تغيّر مزاج سهرتك.",
+      "seriesIds": [
+        "s-matar-alyasmin",
+        "s-saqf-almadina",
+        "s-layali-alward"
+      ],
+      "order": 3
+    }
+  ],
+  "updatedAt": 1798305930370
+}
