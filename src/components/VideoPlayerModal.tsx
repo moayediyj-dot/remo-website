@@ -13,8 +13,8 @@ import {
 import { Episode, SeriesItem } from '../types/sahar';
 import {
   getEpisodeKindLabel,
-  getYouTubeEmbedUrl,
   padEpisodeNumber,
+  resolveVideoSource,
   safeMediaUrl,
   sortEpisodes,
 } from '../lib/saharHelpers';
@@ -123,11 +123,12 @@ export function VideoPlayerModal({
 
   if (!series || !episode) return null;
 
-  const cleanUrl = safeMediaUrl(episode.videoUrl);
-  const ytEmbed = getYouTubeEmbedUrl(cleanUrl);
+  const source = resolveVideoSource(episode.videoUrl);
+  const embedUrl = source.kind === 'embed' ? source.url : null;
+  const cleanUrl = source.kind === 'direct' ? source.url : '';
   const thumb = safeMediaUrl(episode.thumbnailUrl || series.bannerUrl || series.posterUrl);
   const kindLabel = getEpisodeKindLabel(episode.kind);
-  const isDirectVideo = Boolean(cleanUrl && !ytEmbed);
+  const isDirectVideo = source.kind === 'direct';
 
   return (
     <div
@@ -184,9 +185,9 @@ export function VideoPlayerModal({
         <div className="grid grid-cols-1 lg:grid-cols-12">
           <div className={showEpisodeList ? 'lg:col-span-8' : 'lg:col-span-12'}>
             <div className="relative aspect-video w-full bg-black">
-              {ytEmbed ? (
+              {embedUrl ? (
                 <iframe
-                  src={ytEmbed}
+                  src={embedUrl}
                   title={episode.title}
                   className="h-full w-full"
                   allow="autoplay; encrypted-media; picture-in-picture; fullscreen"

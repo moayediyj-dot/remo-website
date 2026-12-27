@@ -2,9 +2,22 @@ interface WorkerAssets {
   fetch(input: Request | string): Promise<Response>;
 }
 
+interface WorkerKVMetadata {
+  contentType?: string;
+  size?: number;
+}
+
 interface WorkerKV {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(
+    key: string,
+    value: string | ArrayBuffer | ArrayBufferView,
+    options?: { metadata?: WorkerKVMetadata },
+  ): Promise<void>;
+  getWithMetadata(
+    key: string,
+    options: { type: 'arrayBuffer' },
+  ): Promise<{ value: ArrayBuffer | null; metadata: WorkerKVMetadata | null }>;
 }
 
 interface R2HttpMetadata {
@@ -148,10 +161,12 @@ const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]{1,160}$/;
 const SAFE_R2_KEY_RE = /^media\/[a-zA-Z0-9._-]{1,160}$/;
 const CATALOG_KV_KEY = 'remo_catalog_v1';
+const KV_MEDIA_PREFIX = 'media:';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const CATALOG_CACHE_TTL_SEC = 120;
 const R2_MULTIPART_CHUNK_BYTES = 6 * 1024 * 1024; // 6 MB (above R2 5 MiB minimum part size)
 const MAX_R2_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB
+const MAX_KV_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB (safely below KV 25 MiB hard limit)
 const MAX_R2_RANGE_BYTES = 4 * 1024 * 1024; // 4 MB smooth streaming chunk
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -290,6 +305,125 @@ async function serveR2Media(
   if (!fullObj) return null;
   baseHeaders['Content-Length'] = String(totalSize);
   return new Response(fullObj.body, { status: 200, headers: baseHeaders });
+}
+
+function buildRangeSliceResponse(
+  request: Request,
+  bytes: Uint8Array,
+  contentType: string,
+  extraHeaders?: Record<string, string>,
+): Response {
+  const totalSize = bytes.byteLength;
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': contentType,
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    ...(extraHeaders || {}),
+  };
+
+  if (request.method.toUpperCase() === 'HEAD') {
+    baseHeaders['Content-Length'] = String(totalSize);
+    return new Response(null, { status: 200, headers: baseHeaders });
+  }
+
+  const isVideo = contentType.startsWith('video/');
+  const rangeHeader = request.headers.get('range');
+
+  if (isVideo && totalSize > 0) {
+    let start = 0;
+    let end = Math.min(MAX_R2_RANGE_BYTES - 1, totalSize - 1);
+
+    if (rangeHeader && rangeHeader.trim().startsWith('bytes=')) {
+      const spec = rangeHeader.trim().slice(6).split(',')[0].trim();
+      const match = /^(\d*)-(\d*)$/.exec(spec);
+      if (!match || (match[1] === '' && match[2] === '')) {
+        return new Response(null, {
+          status: 416,
+          headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+        });
+      }
+      if (match[1] === '') {
+        const suffix = Number(match[2]);
+        if (!Number.isFinite(suffix) || suffix <= 0) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        start = Math.max(0, totalSize - Math.min(suffix, MAX_R2_RANGE_BYTES));
+        end = totalSize - 1;
+      } else {
+        start = Number(match[1]);
+        if (!Number.isFinite(start) || start < 0 || start >= totalSize) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        const reqEnd = match[2] !== '' ? Number(match[2]) : totalSize - 1;
+        if (!Number.isFinite(reqEnd) || reqEnd < start) {
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+        end = Math.min(reqEnd, start + MAX_R2_RANGE_BYTES - 1, totalSize - 1);
+      }
+    }
+
+    const slice = bytes.slice(start, end + 1);
+    return new Response(slice, {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        'Content-Length': String(slice.byteLength),
+      },
+    });
+  }
+
+  baseHeaders['Content-Length'] = String(totalSize);
+  return new Response(bytes.buffer as ArrayBuffer, { status: 200, headers: baseHeaders });
+}
+
+async function serveKvMedia(
+  request: Request,
+  env: Env,
+  origin: string,
+  filename: string,
+): Promise<Response | null> {
+  if (!env.REMO_KV || !SAFE_FILENAME_RE.test(filename)) return null;
+  if (typeof env.REMO_KV.getWithMetadata !== 'function') return null;
+
+  const edgeCache = getEdgeCache();
+  const fullCacheKey = `${origin}/__edge_cache/media/${filename}`;
+  const isRangeRequest = Boolean(request.headers.get('range'));
+
+  // Serve non-range image/media reads directly from Cloudflare Edge RAM (0 KV reads at 100k scale)
+  if (edgeCache && !isRangeRequest) {
+    try {
+      const cached = await edgeCache.match(fullCacheKey);
+      if (cached) return cached;
+    } catch {}
+  }
+
+  const kvKey = `${KV_MEDIA_PREFIX}${filename}`;
+  const res = await env.REMO_KV.getWithMetadata(kvKey, { type: 'arrayBuffer' });
+  if (!res || !res.value) return null;
+
+  const ext = getExtFromName(filename);
+  const contentType =
+    res.metadata?.contentType || EXT_TO_MIME[ext] || 'application/octet-stream';
+  const bytes = new Uint8Array(res.value);
+  const response = buildRangeSliceResponse(request, bytes, contentType);
+
+  if (edgeCache && !isRangeRequest && response.status === 200 && request.method.toUpperCase() === 'GET') {
+    try {
+      await edgeCache.put(fullCacheKey, response.clone());
+    } catch {}
+  }
+  return response;
 }
 
 const failedLoginAttempts = new Map<string, number[]>();
@@ -923,7 +1057,7 @@ export default {
         );
       }
 
-      // --- CLOUDFLARE R2 MEDIA STREAMING (/uploads/* & /api/media/*) ---
+      // --- CLOUDFLARE R2 & KV MEDIA STREAMING (/uploads/* & /api/media/*) ---
       if (
         (pathname.startsWith('/uploads/') || pathname.startsWith('/api/media/')) &&
         (method === 'GET' || method === 'HEAD')
@@ -932,6 +1066,8 @@ export default {
         const rawFile = pathname.slice(prefix.length);
         const r2Res = await serveR2Media(request, env, rawFile);
         if (r2Res) return r2Res;
+        const kvRes = await serveKvMedia(request, env, url.origin, rawFile);
+        if (kvRes) return kvRes;
         const assetFallback = await env.ASSETS.fetch(request);
         if (assetFallback.ok && !(assetFallback.headers.get('content-type') || '').includes('text/html')) {
           return assetFallback;
@@ -939,14 +1075,18 @@ export default {
         return jsonResponse({ error: 'ملف الوسائط غير موجود.' }, 404);
       }
 
-      // --- CLOUDFLARE R2 DIRECT & MULTIPART UPLOADS ---
-      const missingR2Msg =
-        'لتفعيل رفع الصور والفيديوهات مباشرةً من الموقع، أضف ربط تخزين مجاني R2 في Cloudflare: Settings ← Bindings ← + Add binding ← R2 bucket باسم REMO_R2.';
+      // --- CLOUDFLARE R2 MULTIPART & KV DIRECT UPLOADS ---
+      const missingStorageMsg =
+        'اربط مساحة تخزين مجانية REMO_KV (للصور والمقاطع حتى 20MB) أو فعّل R2 باسم REMO_R2 (للحلقات الطويلة حتى 4GB). للحلقات الطويلة بدون R2 الصق رابط YouTube أو Google Drive أو Dropbox مباشرةً.';
+      const largeWithoutR2Msg =
+        'حجم الفيديو أكبر من 20 ميجابايت ويتجاوز التخزين السريع المجاني. ارفع الحلقة على YouTube (غير مدرج) أو Google Drive أو Dropbox والصق الرابط في خانة رابط الفيديو — ستشتغل فوراً لـ 100 ألف زائر!';
 
       if (pathname === '/api/admin/upload/init' && method === 'POST') {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
-        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+        if (!env.REMO_R2) {
+          return jsonResponse({ error: env.REMO_KV ? largeWithoutR2Msg : missingStorageMsg }, 503);
+        }
 
         const bodyRes = await readJsonBody<{
           fileName?: unknown;
@@ -993,7 +1133,9 @@ export default {
       if (r2ChunkMatch && method === 'PUT') {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
-        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+        if (!env.REMO_R2) {
+          return jsonResponse({ error: env.REMO_KV ? largeWithoutR2Msg : missingStorageMsg }, 503);
+        }
 
         const uploadId = decodeURIComponent(r2ChunkMatch[1]);
         const key = url.searchParams.get('key') || '';
@@ -1015,7 +1157,9 @@ export default {
       if (r2CompleteMatch && method === 'POST') {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
-        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+        if (!env.REMO_R2) {
+          return jsonResponse({ error: env.REMO_KV ? largeWithoutR2Msg : missingStorageMsg }, 503);
+        }
 
         const uploadId = decodeURIComponent(r2CompleteMatch[1]);
         const bodyRes = await readJsonBody<{
@@ -1073,7 +1217,9 @@ export default {
       if (pathname === '/api/admin/upload' && method === 'POST') {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
-        if (!env.REMO_R2) return jsonResponse({ error: missingR2Msg }, 503);
+        if (!env.REMO_R2 && !env.REMO_KV) {
+          return jsonResponse({ error: missingStorageMsg }, 503);
+        }
 
         const rawNameHeader = request.headers.get('x-file-name') || '';
         let decodedName = rawNameHeader;
@@ -1087,17 +1233,29 @@ export default {
 
         const buf = await request.arrayBuffer();
         if (buf.byteLength === 0) return jsonResponse({ error: 'الملف فارغ.' }, 400);
-        if (buf.byteLength > 15 * 1024 * 1024) {
-          return jsonResponse({ error: 'للملفات الكبيرة استخدم الرفع المجزأ التلقائي.' }, 413);
-        }
 
         const fileName = `${Date.now()}-${randomHex(6)}${resolved.ext}`;
-        const key = `media/${fileName}`;
-        await env.REMO_R2.put(key, buf, {
-          httpMetadata: {
-            contentType: resolved.mime,
-            cacheControl: 'public, max-age=31536000, immutable',
-          },
+
+        if (env.REMO_R2) {
+          if (buf.byteLength > 15 * 1024 * 1024) {
+            return jsonResponse({ error: 'للملفات الكبيرة استخدم الرفع المجزأ التلقائي.' }, 413);
+          }
+          const key = `media/${fileName}`;
+          await env.REMO_R2.put(key, buf, {
+            httpMetadata: {
+              contentType: resolved.mime,
+              cacheControl: 'public, max-age=31536000, immutable',
+            },
+          });
+          return jsonResponse({ url: `/uploads/${fileName}`, size: buf.byteLength, mime: resolved.mime }, 201);
+        }
+
+        // KV fallback: works FREE with zero card for images & short video clips up to 20 MB
+        if (buf.byteLength > MAX_KV_UPLOAD_BYTES) {
+          return jsonResponse({ error: largeWithoutR2Msg }, 413);
+        }
+        await env.REMO_KV!.put(`${KV_MEDIA_PREFIX}${fileName}`, buf, {
+          metadata: { contentType: resolved.mime, size: buf.byteLength },
         });
         return jsonResponse({ url: `/uploads/${fileName}`, size: buf.byteLength, mime: resolved.mime }, 201);
       }

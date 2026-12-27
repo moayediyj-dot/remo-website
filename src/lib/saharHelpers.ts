@@ -80,6 +80,85 @@ export function getYouTubeEmbedUrl(raw?: string): string | null {
   }
 }
 
+export type ResolvedVideoSource =
+  | { kind: 'embed'; url: string; provider: 'youtube' | 'gdrive' | 'vimeo' | 'dailymotion' }
+  | { kind: 'direct'; url: string }
+  | { kind: 'none'; url: '' };
+
+/** Resolves YouTube, Google Drive, Vimeo, Dailymotion, Dropbox, and direct MP4/WebM URLs cleanly. */
+export function resolveVideoSource(raw?: string): ResolvedVideoSource {
+  const clean = safeMediaUrl(raw);
+  if (!clean) return { kind: 'none', url: '' };
+
+  const yt = getYouTubeEmbedUrl(clean);
+  if (yt) return { kind: 'embed', url: yt, provider: 'youtube' };
+
+  if (clean.startsWith('/uploads/') || clean.startsWith('/src/assets/') || clean.startsWith('/assets/')) {
+    return { kind: 'direct', url: clean };
+  }
+
+  try {
+    const u = new URL(clean);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+
+    // Google Drive share links -> embedded preview player
+    if (host === 'drive.google.com') {
+      const fileMatch = /\/file\/d\/([a-zA-Z0-9_-]{10,})/.exec(u.pathname);
+      const id = fileMatch?.[1] || u.searchParams.get('id') || '';
+      if (id && /^[a-zA-Z0-9_-]{10,}$/.test(id)) {
+        return {
+          kind: 'embed',
+          url: `https://drive.google.com/file/d/${id}/preview`,
+          provider: 'gdrive',
+        };
+      }
+    }
+
+    // Vimeo links -> player.vimeo.com
+    if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+      const vMatch = /\/(?:video\/)?(\d{5,15})/.exec(u.pathname);
+      if (vMatch?.[1]) {
+        return {
+          kind: 'embed',
+          url: `https://player.vimeo.com/video/${vMatch[1]}?autoplay=1`,
+          provider: 'vimeo',
+        };
+      }
+    }
+
+    // Dailymotion links -> embed player
+    if (host === 'dailymotion.com' || host === 'dai.ly') {
+      let dmId = '';
+      if (host === 'dai.ly') {
+        dmId = u.pathname.replace('/', '').split('/')[0];
+      } else {
+        const dmMatch = /\/(?:embed\/)?video\/([a-zA-Z0-9]+)/.exec(u.pathname);
+        dmId = dmMatch?.[1] || '';
+      }
+      if (dmId && /^[a-zA-Z0-9]{4,16}$/.test(dmId)) {
+        return {
+          kind: 'embed',
+          url: `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`,
+          provider: 'dailymotion',
+        };
+      }
+    }
+
+    // Dropbox share links -> direct raw stream URL
+    if (host === 'dropbox.com' || host === 'dl.dropboxusercontent.com') {
+      const direct = new URL(u.toString());
+      direct.hostname = 'dl.dropboxusercontent.com';
+      direct.searchParams.delete('dl');
+      direct.searchParams.set('raw', '1');
+      return { kind: 'direct', url: direct.toString() };
+    }
+
+    return { kind: 'direct', url: clean };
+  } catch {
+    return { kind: 'direct', url: clean };
+  }
+}
+
 const KIND_ORDER: Record<'episode' | 'clip' | 'trailer', number> = {
   episode: 0,
   clip: 1,
