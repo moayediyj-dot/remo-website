@@ -164,7 +164,7 @@ const CATALOG_KV_KEY = 'remo_catalog_v1';
 const KV_MEDIA_PREFIX = 'media:';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const CATALOG_CACHE_TTL_SEC = 120;
-const R2_MULTIPART_CHUNK_BYTES = 6 * 1024 * 1024; // 6 MB (above R2 5 MiB minimum part size)
+const R2_MULTIPART_CHUNK_BYTES = 5 * 1024 * 1024; // 5 MiB (exact R2 minimum part size for best mobile reliability)
 const MAX_R2_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB
 const MAX_KV_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB (safely below KV 25 MiB hard limit)
 const MAX_R2_RANGE_BYTES = 4 * 1024 * 1024; // 4 MB smooth streaming chunk
@@ -1130,7 +1130,7 @@ export default {
       }
 
       const r2ChunkMatch = /^\/api\/admin\/upload\/chunk\/([^/]+)$/.exec(pathname);
-      if (r2ChunkMatch && method === 'PUT') {
+      if (r2ChunkMatch && (method === 'PUT' || method === 'POST')) {
         const authErr = await requireAdmin(request, env);
         if (authErr) return authErr;
         if (!env.REMO_R2) {

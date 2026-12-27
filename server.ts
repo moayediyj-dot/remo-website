@@ -514,7 +514,7 @@ const EXT_TO_MIME: Record<string, string> = {
 };
 
 const MAX_CHUNKED_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024; // 4 GB for full-length 50m+ episodes
-const CHUNK_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB proxy-safe chunks
+const CHUNK_SIZE_BYTES = 1 * 1024 * 1024; // 1 MB ultra-reliable mobile & reverse-proxy safe chunks
 const UPLOADS_TMP_DIR = path.resolve(UPLOADS_DIR, '.chunks');
 fs.mkdirSync(UPLOADS_TMP_DIR, { recursive: true });
 
@@ -945,15 +945,15 @@ async function startServer() {
     res.status(201).json({ uploadId, chunkSize: CHUNK_SIZE_BYTES });
   });
 
-  app.put('/api/admin/upload/chunk/:uploadId', requireAdmin, (req, res) => {
+  const handleChunkUpload = (req: Request, res: Response): void => {
     const uploadId = req.params.uploadId;
     if (!/^[a-f0-9]{24}$/.test(uploadId)) {
       res.status(400).json({ error: 'معرّف الرفع غير صالح.' });
       return;
     }
     const session = activeChunkUploads.get(uploadId);
-    if (!session || !session.tmpPath.startsWith(UPLOADS_TMP_DIR + path.sep)) {
-      res.status(404).json({ error: 'جلسة الرفع غير موجودة أو انتهت.' });
+    if (!session || !session.tmpPath.startsWith(UPLOADS_TMP_DIR + path.sep) || !fs.existsSync(session.tmpPath)) {
+      res.status(404).json({ error: 'جلسة الرفع غير موجودة أو انتهت. أعد اختيار الملف.' });
       return;
     }
     const offset = Number(req.query.offset);
@@ -961,26 +961,43 @@ async function startServer() {
       res.status(400).json({ error: 'إزاحة الجزء غير صالحة.' });
       return;
     }
-    const chunkLimit = CHUNK_SIZE_BYTES + 1024 * 1024;
+    const chunkLimit = CHUNK_SIZE_BYTES + 2 * 1024 * 1024;
     const chunks: Buffer[] = [];
     let chunkBytes = 0;
-    let aborted = false;
+    let finished = false;
+
+    const fail = (status: number, msg: string) => {
+      if (finished) return;
+      finished = true;
+      if (!res.headersSent) {
+        res.status(status).json({ error: msg });
+      }
+    };
 
     req.on('data', (c: Buffer) => {
+      if (finished) return;
       chunkBytes += c.length;
-      if (chunkBytes > chunkLimit && !aborted) {
-        aborted = true;
-        res.status(413).json({ error: 'حجم الجزء أكبر من المسموح.' });
+      if (chunkBytes > chunkLimit) {
+        fail(413, 'حجم الجزء أكبر من المسموح.');
         req.destroy();
         return;
       }
       chunks.push(c);
     });
 
+    req.on('aborted', () => {
+      finished = true;
+    });
+
     req.on('end', () => {
-      if (aborted) return;
+      if (finished) return;
+      finished = true;
       try {
         const buffer = Buffer.concat(chunks);
+        if (buffer.length === 0) {
+          if (!res.headersSent) res.status(400).json({ error: 'الجزء المرفوع فارغ.' });
+          return;
+        }
         const fd = fs.openSync(session.tmpPath, 'r+');
         try {
           fs.writeSync(fd, buffer, 0, buffer.length, offset);
@@ -988,19 +1005,23 @@ async function startServer() {
           fs.closeSync(fd);
         }
         session.receivedBytes = Math.max(session.receivedBytes, offset + buffer.length);
-        res.json({ ok: true, receivedBytes: session.receivedBytes, totalSize: session.totalSize });
+        if (!res.headersSent) {
+          res.json({ ok: true, receivedBytes: session.receivedBytes, totalSize: session.totalSize });
+        }
       } catch {
-        res.status(500).json({ error: 'تعذر حفظ جزء من الفيديو.' });
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'تعذر حفظ جزء من الفيديو.' });
+        }
       }
     });
 
     req.on('error', () => {
-      if (!aborted) {
-        aborted = true;
-        res.status(500).json({ error: 'انقطع اتصال رفع الجزء.' });
-      }
+      fail(500, 'انقطع اتصال رفع الجزء.');
     });
-  });
+  };
+
+  app.put('/api/admin/upload/chunk/:uploadId', requireAdmin, handleChunkUpload);
+  app.post('/api/admin/upload/chunk/:uploadId', requireAdmin, handleChunkUpload);
 
   app.post('/api/admin/upload/complete/:uploadId', requireAdmin, (req, res) => {
     const uploadId = req.params.uploadId;
