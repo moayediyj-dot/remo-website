@@ -956,15 +956,15 @@
               hint.classList.remove('hidden');
             } else if (window.__remoCloudMode) {
               hint.textContent =
-                'للحلقات الطويلة الصق رابط YouTube أو Google Drive أو Dropbox فوق — وأضف ربط REMO_KV في Cloudflare لحفظ التعديلات.';
+                'لتفعيل الرفع التلقائي للحلقات من جهازك، فعّل R2 في Cloudflare واربطه باسم REMO_R2 (يكفي وحده لحفظ كل المسلسلات والحلقات).';
               hint.classList.remove('hidden');
             } else {
               hint.classList.add('hidden');
             }
           }
-          if (window.__remoCloudMode && !window.__remoKvBound) {
+          if (window.__remoCloudMode && !window.__remoKvBound && !window.__remoR2Bound) {
             $('securityNote').textContent =
-              'تعمل الآن على Cloudflare Workers. لحفظ التعديلات بشكل دائم أضف ربط KV مجاني باسم REMO_KV في إعدادات الـ Worker (Settings → Bindings).';
+              'لتفعيل الرفع التلقائي للحلقات وحفظ التعديلات بشكل دائم على Cloudflare، فعّل R2 واربطه باسم REMO_R2 في إعدادات الـ Worker.';
             $('changePassForm').classList.add('hidden');
           } else if (usingEnvPassword) {
             $('securityNote').textContent =

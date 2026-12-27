@@ -8,5 +8,11 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/uploads/*", "/admin", "/admin/", "/admin.html"]
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "REMO_KV",
+      "id": "e3b6c41f790f432695ef92d4e0e60d85"
+    }
+  ]
 }

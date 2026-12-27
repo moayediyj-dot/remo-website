@@ -161,6 +161,7 @@ const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]{1,160}$/;
 const SAFE_R2_KEY_RE = /^media\/[a-zA-Z0-9._-]{1,160}$/;
 const CATALOG_KV_KEY = 'remo_catalog_v1';
+const CATALOG_R2_KEY = 'catalog/catalog.json';
 const KV_MEDIA_PREFIX = 'media:';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const CATALOG_CACHE_TTL_SEC = 120;
@@ -859,6 +860,21 @@ async function loadCurrentCatalog(env: Env, origin: string): Promise<CatalogPayl
     }
   }
 
+  if (env.REMO_R2) {
+    try {
+      const obj = await env.REMO_R2.get(CATALOG_R2_KEY);
+      if (obj) {
+        const raw = await new Response(obj.body).text();
+        const parsed = JSON.parse(raw) as CatalogPayload;
+        if (Array.isArray(parsed.series) && Array.isArray(parsed.lists)) {
+          return normalizeCatalog(parsed);
+        }
+      }
+    } catch {
+      // Fall through to Firestore / fallback JSON
+    }
+  }
+
   const cfg = await readAssetJson<PublicFirebaseConfig>(env, origin, '/firebase-config.json');
   const cloudCatalog = await loadCatalogFromFirestoreRest(cfg);
   if (cloudCatalog && cloudCatalog.series.length > 0) {
@@ -878,20 +894,28 @@ async function saveCatalogToKv(
   origin: string,
   catalog: CatalogPayload,
 ): Promise<{ ok: true } | { ok: false; response: Response }> {
-  if (!env.REMO_KV) {
+  if (!env.REMO_KV && !env.REMO_R2) {
     return {
       ok: false,
       response: jsonResponse(
         {
           error:
-            'لحفظ التعديلات على Cloudflare بشكل دائم، أضف ربط KV مجاني باسم REMO_KV في إعدادات الـ Worker (Settings → Bindings → KV Namespace).',
+            'لحفظ التعديلات ورفع الحلقات تلقائياً على Cloudflare، فعّل R2 واربطه باسم REMO_R2 (أو أضف REMO_KV للصور والمقاطع حتى 20MB).',
         },
         503,
       ),
     };
   }
   const normalized = normalizeCatalog({ ...catalog, updatedAt: Date.now() });
-  await env.REMO_KV.put(CATALOG_KV_KEY, JSON.stringify(normalized));
+  const serialized = JSON.stringify(normalized);
+  if (env.REMO_KV) {
+    await env.REMO_KV.put(CATALOG_KV_KEY, serialized);
+  }
+  if (env.REMO_R2) {
+    await env.REMO_R2.put(CATALOG_R2_KEY, new TextEncoder().encode(serialized), {
+      httpMetadata: { contentType: 'application/json; charset=utf-8' },
+    });
+  }
   await purgeCatalogEdgeCache(origin);
   return { ok: true };
 }
